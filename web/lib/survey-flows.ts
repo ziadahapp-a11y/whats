@@ -1,10 +1,9 @@
 // The merchant survey for the marketing number, as flows for the existing automation engine.
 // A merchant who writes "تم" gets the survey; the choice (1, 2 or 3) decides the answer. Progress is kept
-// in tags, so every step runs once. Medium and high sales are sent to activate the live offer; no file is asked for.
+// in tags, so every step runs once. Files arrive as a tag the dashboard shows for review.
 // Imported flows stay switched off until someone enables them, as with every imported flow.
 
 import type { PortableFlow } from "./flows/portable";
-import { FlowInput, type Flow } from "./flows/types";
 
 const ACCOUNT = "official";
 
@@ -21,16 +20,7 @@ export const TAG = {
 
 // "تم" as a word of its own: "تم.", "تم ✅", "تم، أبشر" count; "تماماً" does not.
 const START = "^\\s*تم(?![\\u0621-\\u064A])";
-// "1" or "١" as the answer, alone or followed by words ("1 نعم"), never part of a longer number.
-const AR_DIGIT = ["٠", "١", "٢", "٣"];
-const CHOICE = (n: number) => `^\\s*[${n}${AR_DIGIT[n]}](?![\\d٠-٩])`;
-
-// Medium and high sales get the same answer: activate the live offer. No link here: the campaign message already carries the merchant's own activation link (Zid or Salla).
-const OFFER = [
-  "ممتاز! 💜",
-  "",
-  "نقدر نساعدك تكتشف فرص حقيقية لزيادة مبيعات متجرك من نفس الزوار والعملاء الحاليين، بمجرد تفعيل العرض اليوم راح يبدأ الذكاء الاصطناعي يحلل ويبيع بسهولة.",
-].join("\n");
+const CHOICE = (n: number) => `^\\s*${n}(?!\\d)`;
 
 export const TEXT = {
   intro: [
@@ -49,19 +39,39 @@ export const TEXT = {
     "رد برقم الخيار (1 أو 2 أو 3).",
   ].join("\n"),
   newStore: [
-    "نشكرك على اهتمامك بزيادة 💜",
+    "نشكرك على اهتمامك بزيادة وثقتك فينا 💜",
     "",
-    "التطبيق يساعد المتاجر اللي عندها مبيعات فعلية على استثمار طلباتها وزيادة إيراداتها من خلال رفع متوسط قيمة السلة.",
+    "زيادة مصممة لمساعدة المتاجر اللي عندها طلبات ومبيعات فعلية على تحقيق إيرادات أعلى من زوارها وعملائها الحاليين.",
     "",
-    "متحمسين لنجاحك، ونتطلع لانضمامك لنا بعد بدء مبيعات متجرك. خلّك جاهز لنمو أكبر!",
+    "لذلك نفضّل أن تبدأ معنا بعد انطلاق مبيعات متجرك، حتى نتمكن من تحليل بيانات الطلبات وتحديد فرص حقيقية لزيادة حجم السلة وتحقيق نتائج ملموسة وقابلة للقياس.",
+    "",
+    "نتمنى لك بداية موفقة، ونسعد بانضمامك إلينا مستقبلاً! 🚀",
   ].join("\n"),
-  growth: OFFER,
-  expansion: OFFER,
+  growth: [
+    "ممتاز! 💜",
+    "",
+    "هنا نقدر نساعدك تكتشف فرص حقيقية لزيادة مبيعات متجرك من نفس الزوار والعملاء الحاليين، من خلال تشجيعهم على إضافة منتجات أكثر إلى طلباتهم ورفع متوسط قيمة السلة.",
+    "",
+    "حتى نجهز لك خطة مستهدفة مبنية على أرقام متجرك الفعلية، نحتاج ملف الطلبات لآخر 3 أشهر بصيغة Excel أو CSV. نحتاج منه المنتجات في كل طلب والكميات، ولا نحتاج أي بيانات شخصية للعملاء.",
+    "",
+    "سنحلل أداء الطلبات ومتوسط السلة وفرص البيع الإضافي، ونحدد لك مستهدفات نمو واقعية وخطوات تنفيذية واضحة. 🚀",
+  ].join("\n"),
+  expansion: [
+    "رائع! 🔥",
+    "",
+    "بما أن متجرك يحقق مبيعات جيدة، فالفرصة الآن هي استخراج قيمة أكبر من كل زيارة وكل طلب.",
+    "",
+    "سنساعدك على اكتشاف فرص البيع الإضافي والبيع المتقاطع، وتحفيز العملاء على شراء منتجات أكثر في الطلب الواحد، بما يرفع متوسط قيمة السلة والإيرادات دون الحاجة إلى زيادة عدد الزوار بنفس النسبة.",
+    "",
+    "نأمل إرفاق ملف الطلبات لآخر 3 أشهر بصيغة Excel أو CSV، لنحلل أداء متجرك ونبني خطة توسع بأرقام ومستهدفات قابلة للقياس. 💜",
+  ].join("\n"),
+  fileOk: [
+    "وصلنا الملف، يعطيك العافية! 💜",
+    "",
+    "بنراجع بيانات الطلبات ونحلل أداء متجرك لتحديد فرص زيادة حجم الطلب ومتوسط قيمة السلة، ونبني خطة نمو مستهدفة تناسب أرقامك الحالية.",
+  ].join("\n"),
+  fileWrong: "أحتاج ملف الطلبات بصيغة Excel (xlsx) أو CSV. تقدر تصدّره من قسم الطلبات في لوحة متجرك. وإذا تحتاج مساعدة، قل لي المنصة (زد أو سلة) وأشرح لك.",
 };
-
-/** The intro with the three options as reply buttons; where buttons cannot go out, the numbered list in the text does the same. */
-export const BUTTONS = ["1 - متجر جديد", "2 - مبيعات متوسطة", "3 - مبيعات عالية"];
-export const INTRO = `${TEXT.intro}\n\n{{choices|${BUTTONS.join("|")}}}`;
 
 const AI_PROMPT = [
   "أنت زيد، مساعد نمو المبيعات في منصة زيادة، وتتواصل مع التجار عبر واتساب.",
@@ -74,8 +84,7 @@ const AI_PROMPT = [
   "إذا طلب التحدث مع أحد من الفريق، قل إنك ستحوّله للمسؤول.",
 ].join("\n");
 
-// maxPerHour is the most the schema allows: a campaign's "تم" buttons arrive in a burst, and each flow's default of 30 an hour would leave the rest without a reply.
-const base = { account: ACCOUNT, mode: "auto" as const, stopOnMatch: true, match: "all" as const, maxPerHour: 1000 };
+const base = { account: ACCOUNT, mode: "auto" as const, stopOnMatch: true, match: "all" as const };
 const text = (op: "regex" | "not_regex" | "contains" | "not_contains" | "equals" | "not_equals", value: string) => ({ field: "text" as const, op, value });
 const tag = (op: "contains" | "not_contains", value: string) => ({ field: "tag" as const, op, value });
 
@@ -86,21 +95,14 @@ export function surveyFlows(): PortableFlow[] {
       name: "استبيان: بدء عند تم",
       conditions: [text("regex", START), tag("not_contains", [TAG.wait, TAG.answered, TAG.file, TAG.received].join("،"))],
       actions: [
-        { type: "reply", text: INTRO, quote: false },
+        { type: "reply", text: TEXT.intro, quote: false },
         { type: "tag", tag: TAG.wait },
       ],
     },
-    // A "تم" from a chat that is already in the survey gets the same approved intro again, and nothing else changes.
-    ...[TAG.wait, TAG.answered, TAG.file, TAG.received].map((t) => ({
-      ...base,
-      name: `استبيان: تم مكررة، رد المقدمة (${t})`,
-      conditions: [text("regex", START), tag("contains", t)],
-      actions: [{ type: "reply", text: INTRO, quote: false }],
-    })),
     {
       ...base,
       name: "استبيان: الخيار 1 (متجر جديد)",
-      conditions: [tag("not_contains", TAG.answered), text("regex", CHOICE(1))],
+      conditions: [tag("contains", TAG.wait), tag("not_contains", TAG.answered), text("regex", CHOICE(1))],
       actions: [
         { type: "reply", text: TEXT.newStore, quote: false },
         { type: "tag", tag: TAG.answered },
@@ -110,57 +112,49 @@ export function surveyFlows(): PortableFlow[] {
     {
       ...base,
       name: "استبيان: الخيار 2 (مبيعات متوسطة)",
-      conditions: [tag("not_contains", TAG.answered), text("regex", CHOICE(2))],
+      conditions: [tag("contains", TAG.wait), tag("not_contains", TAG.answered), text("regex", CHOICE(2))],
       actions: [
         { type: "reply", text: TEXT.growth, quote: false },
         { type: "tag", tag: TAG.answered },
         { type: "tag", tag: TAG.growth },
+        { type: "tag", tag: TAG.file },
       ],
     },
     {
       ...base,
       name: "استبيان: الخيار 3 (مبيعات عالية)",
-      conditions: [tag("not_contains", TAG.answered), text("regex", CHOICE(3))],
+      conditions: [tag("contains", TAG.wait), tag("not_contains", TAG.answered), text("regex", CHOICE(3))],
       actions: [
         { type: "reply", text: TEXT.expansion, quote: false },
         { type: "tag", tag: TAG.answered },
         { type: "tag", tag: TAG.expansion },
+        { type: "tag", tag: TAG.file },
       ],
     },
-    // A merchant who taps a button with no survey state (already answered, or the intro reached them some other way) gets that choice's approved answer
-    // again, never the file reminder. Only the exact button title counts; a typed number after the choice means something else.
-    ...([[TEXT.newStore, [TAG.newStore]], [TEXT.growth, [TAG.growth]], [TEXT.expansion, [TAG.expansion]]] as [string, string[]][]).map(([reply, tags], i) => ({
+    {
       ...base,
-      name: `استبيان: ضغط زر ${i + 1} بعد الاختيار`,
-      conditions: [text("regex", `^\\s*${BUTTONS[i]}\\s*$`)],
-      actions: [{ type: "reply", text: reply, quote: false }, ...tags.map((t) => ({ type: "tag", tag: t }))],
-    })),
+      name: "استبيان: استلام ملف الطلبات",
+      conditions: [tag("contains", TAG.file), tag("not_contains", TAG.received), { field: "type", op: "equals", value: "document" }],
+      actions: [
+        { type: "reply", text: TEXT.fileOk, quote: false },
+        { type: "tag", tag: TAG.received },
+        { type: "tag", tag: TAG.review },
+      ],
+    },
+    {
+      ...base,
+      name: "استبيان: تذكير بصيغة الملف",
+      conditions: [tag("contains", TAG.file), tag("not_contains", TAG.received), { field: "type", op: "not_equals", value: "document" }],
+      actions: [{ type: "reply", text: TEXT.fileWrong, quote: false }],
+    },
     {
       name: "استبيان: أسئلة أثناء الاختيار",
       account: ACCOUNT,
       mode: "auto",
       match: "all",
       stopOnMatch: true,
-      maxPerHour: 1000,
-      conditions: [tag("contains", TAG.wait), tag("not_contains", TAG.answered), { field: "type", op: "equals", value: "text" }, text("not_regex", "^\\s*(تم(?![\\u0621-\\u064A])|[123١٢٣](?![\\d٠-٩]))")],
+      conditions: [tag("contains", TAG.wait), tag("not_contains", TAG.answered), { field: "type", op: "equals", value: "text" }, text("not_regex", "^\\s*(تم(?![\\u0621-\\u064A])|[123](?!\\d))")],
       actions: [{ type: "ai_reply", prompt: AI_PROMPT, quote: false, scope: "chat", context: 12, maxTokens: 500, knowledge: false }],
     },
   ] as PortableFlow[];
-}
-
-const SURVEY_PREFIX = "استبيان:";
-
-/** The survey as live flows built from this code: always enabled, on the official number, answering automatically. */
-export function builtinSurveyFlows(): Flow[] {
-  return surveyFlows().map((f) => ({ ...FlowInput.parse(f), id: `builtin:${f.name}`, createdAt: 0, updatedAt: 0, activeFrom: 0 }) as Flow);
-}
-
-/**
- * The flows the official number runs: the survey from this code first, so a "تم" reaches it before any broader
- * flow can claim the message, then the stored flows. Stored flows named like a survey flow (an older import of
- * the same survey) are left out so nothing answers twice; they are not deleted. SURVEY_FLOWS=off turns this off.
- */
-export function withSurveyFlows(stored: Flow[], env: Record<string, string | undefined> = process.env): Flow[] {
-  if (env.SURVEY_FLOWS === "off") return stored;
-  return [...builtinSurveyFlows(), ...stored.filter((f) => !f.name.startsWith(SURVEY_PREFIX))];
 }

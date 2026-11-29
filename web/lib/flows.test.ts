@@ -1014,6 +1014,8 @@ test("handoffs outside team hours give the working hours", async () => {
   assert.equal(withHours(handoff, fri), `سؤالك عن الفاتورة.\n\n${OFF_HOURS_LINE}`);
   assert.equal(withHours("جاري تحويلك للفريق المختص\n\nان لم", fri), `حياك الله، ${OFF_HOURS_LINE}`);
   assert.equal(withHours(UNSURE_LINE, fri), `حياك الله، ${OFF_HOURS_LINE}`);
+  const { VOICE_OFF_HOURS } = await import("./flows/links");
+  assert.equal(withHours("حياك الله، وصلت رسالتك الصوتية و جاري تحويلك للفريق المختص", fri), VOICE_OFF_HOURS);
   assert.equal(withHours("العفو، حاضرين لأي استفسار.", fri), "العفو، حاضرين لأي استفسار.");
   assert.equal(withHours(handoff, at("2026-11-01T07:00:00Z")), handoff);
 });

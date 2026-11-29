@@ -56,30 +56,8 @@ export function linkButton(text: string): LinkButton | null {
   return { body, label, url };
 }
 
-/** {{choices|a|b|c}}: up to three reply buttons under the message (Cloud API "button", titles up to 20 characters). */
-const CHOICES = /\{\{choices\|([^}\n]+)\}\}/;
-export type ReplyButtons = { body: string; titles: string[] };
-
-export function replyButtons(text: string): ReplyButtons | null {
-  const m = CHOICES.exec(text);
-  if (!m) return null;
-  const titles = m[1].split("|").map((t) => t.trim()).filter(Boolean);
-  const body = tidy(text.replace(new RegExp(CHOICES.source, "g"), ""));
-  if (titles.length < 1 || titles.length > 3 || new Set(titles).size !== titles.length || titles.some((t) => t.length > 20) || !body || body.length > 1024) return null;
-  return { body, titles };
-}
-
-/** The Cloud API payload for reply buttons; each button's id is its position. */
-export const replyButtonsPayload = (b: ReplyButtons) => ({
-  type: "interactive",
-  interactive: { type: "button", body: { text: b.body }, action: { buttons: b.titles.map((title, i) => ({ type: "reply", reply: { id: `choice_${i + 1}`, title } })) } },
-});
-
 /** The same reply as plain text, when no button can be sent. */
-export const plainLinks = (text: string) =>
-  (CHOICES.test(text) ? text.replace(new RegExp(CHOICES.source, "g"), "").trimEnd() : text)
-    .replace(new RegExp(BTN.source, "g"), (_m, l, u) => `${l}: ${u}`)
-    .replace(new RegExp(MD.source, "g"), (_m, l, u) => `${l}: ${u}`);
+export const plainLinks = (text: string) => text.replace(new RegExp(BTN.source, "g"), (_m, l, u) => `${l}: ${u}`).replace(new RegExp(MD.source, "g"), (_m, l, u) => `${l}: ${u}`);
 
 /** The Cloud API payload for one link button. */
 export const ctaPayload = (b: LinkButton, image?: string) => ({
@@ -98,6 +76,8 @@ export const UNSURE_RULE = `Only answer from <knowledge>, from these instruction
 export const GROUP_RULE = `A private WhatsApp group with our team is optional and the merchant creates it themselves with this number if they want it: we never create it and never add them. Never say the team will create it, add them or arrange it. If they ask how, tell them they can create the group and add this number. If they ask what the group is for, say it is for following the store's performance, getting ready for seasons and offers, Ziadah updates, and support. Do not add other goals.`;
 /** Team hours on the official number: Sunday to Thursday, 9:00 to 17:00 Riyadh time (UTC+3, no DST). */
 export const OFF_HOURS_LINE = "اكتب استفسارك بالتفصيل هنا، وأول ما يبدأ الدوام بيرد عليك الفريق، ومالك إلا اللي يرضيك. ساعات العمل من الأحد إلى الخميس، من 9 صباحًا إلى 5 مساءً.";
+/** Off-hours reply to a voice note, word for word from the owner. */
+export const VOICE_OFF_HOURS = "حياك الله، وصلتنا رسالتك الصوتية، وأول ما يبدأ الدوام بيرد عليك الفريق، ومالك إلا اللي يرضيك.\n\nعلما ان ساعات العمل من الأحد إلى الخميس، من 9 صباحًا حتى 5 مساءً.";
 const HANDOVER = "جاري تحويلك للفريق المختص";
 
 export function offHours(ms: number): boolean {
@@ -112,6 +92,7 @@ export function withHours(text: string, ms: number): string {
   const i = text.indexOf(HANDOVER);
   const head = i >= 0 ? text.slice(0, i).replace(/[\s،,]+$/, "") : text.trim() === UNSURE_LINE ? "" : null;
   if (head === null) return text;
+  if (/صوتي/.test(head)) return VOICE_OFF_HOURS;
   return head ? `${/[.!؟?]$/.test(head) ? head : head + "."}\n\n${OFF_HOURS_LINE}` : `حياك الله، ${OFF_HOURS_LINE}`;
 }
 

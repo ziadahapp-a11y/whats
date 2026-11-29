@@ -28,8 +28,7 @@ export async function GET(req: Request) {
       const w = await t.store.window(chat);
       return Response.json({ chat, name: await t.store.getName(chat), tags: await getTags(t.state, chat), window: t.kind === "official" ? w : undefined, messages });
     }
-    const before = p.get("before");
-    const chats = await t.store.conversations(Math.min(Number(p.get("limit")) || 60, 200), p.get("q") || undefined, undefined, before ? Number(before) : undefined);
+    const chats = await t.store.conversations(Math.min(Number(p.get("limit")) || 60, 200), p.get("q") || undefined);
     const drafts = new Map<string, number>();
     for (const d of await listDrafts(t.state, "pending")) drafts.set(d.chat, (drafts.get(d.chat) ?? 0) + 1);
     return Response.json({

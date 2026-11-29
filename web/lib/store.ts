@@ -174,17 +174,14 @@ export class Store {
     return { lastInboundAt: lastIn, windowOpen: !!closesAt && closesAt > now, windowClosesAt: closesAt };
   }
 
-  /** Newest chats first. `before` (unix seconds, as stored) returns only chats whose last message is older than it. */
-  async conversations(limit = 20, query?: string, now = Math.floor(Date.now() / 1000), before?: number): Promise<Conversation[]> {
+  async conversations(limit = 20, query?: string, now = Math.floor(Date.now() / 1000)): Promise<Conversation[]> {
     if (!query) {
-      const fast = await this.summaryConversations(limit, now, before);
+      const fast = await this.summaryConversations(limit, now);
       if (fast) return fast;
     }
     const scan = query ? 500 : limit;
     // Upstash turns an all-digit member like "966500000001" back into a number: keep ids as strings.
-    const waIds = before === undefined
-      ? (await this.kv.zrange<unknown[]>(`${this.p}convs`, 0, scan - 1, { rev: true })).map(String)
-      : (await this.kv.zrange<unknown[]>(`${this.p}convs`, "-inf", before - 1, { byScore: true })).map(String).slice(-scan).reverse();
+    const waIds = (await this.kv.zrange<unknown[]>(`${this.p}convs`, 0, scan - 1, { rev: true })).map(String);
     if (!waIds.length) return [];
     // One round trip for every name, then each chat's last message and window in parallel:
     // a page of 200 chats used to cost 800+ Redis calls one after another.
@@ -203,12 +200,11 @@ export class Store {
   }
 
   /** The chat list from the summary hash: one read, sorted in memory. Null until the hash has been built (see scripts/build-summary.ts). */
-  private async summaryConversations(limit: number, now: number, before?: number): Promise<Conversation[] | null> {
+  private async summaryConversations(limit: number, now: number): Promise<Conversation[] | null> {
     if (!(await this.kv.get<number>(`${this.p}sum:ok`))) return null;
     const rows = await this.kv.hgetall<Summary>(`${this.p}sum`);
     if (!rows) return [];
     return Object.values(rows)
-      .filter((r) => before === undefined || r.lastAt < before)
       .sort((a, b) => b.lastAt - a.lastAt)
       .slice(0, limit)
       .map((r) => {

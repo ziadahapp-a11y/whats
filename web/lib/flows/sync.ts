@@ -13,13 +13,12 @@ import { fileUrl, loadFile, publicBase, saveFile } from "../files";
 import { knowledgeContext } from "../kb/store";
 import { catchUpUnanswered, runFlows, type Channel, type EngineDeps } from "./engine";
 import { flowsFor, isPaused } from "./storage";
-import { ctaPayload, linkButton, plainLinks, replyButtons, replyButtonsPayload, ticketImage } from "./links";
+import { ctaPayload, linkButton, plainLinks, ticketImage } from "./links";
 import { sendFollowups } from "./followup";
 import { sendRatings } from "./rating";
 import { findMerchant, merchantContext } from "../merchants";
 import { meetings, sendMeetingReminders } from "./meetings";
 import type { StoredMessage } from "../store";
-import { withSurveyFlows } from "../survey-flows";
 
 /** how often the official number re-reads all chats for catch-ups, follow-ups and meeting reminders */
 export const HOUSEKEEP_SECS = 1800;
@@ -77,20 +76,7 @@ export function officialChannel(io: OfficialIO): Channel {
       if (!w.windowOpen) throw new Error("the 24-hour window is closed; use a template");
       const save = (id: string, type: string, body: string) =>
         io.store.saveMessage({ id, waId: chat, direction: "out", type, text: body, timestamp: Math.floor(Date.now() / 1000), status: "sent", source: "api", replyTo });
-      const choices = replyButtons(text);
-      if (choices) {
-        let sent: string | undefined;
-        try {
-          sent = (await io.graph.sendMessage(chat, replyButtonsPayload(choices), replyTo)).messageId;
-        } catch {
-          // rejected buttons must not lose the reply: it goes out as text below
-        }
-        if (sent) {
-          await save(sent, "interactive", `${choices.body}\n[${choices.titles.join(" | ")}]`);
-          return sent;
-        }
-      }
-      const button = choices ? null : linkButton(text);
+      const button = linkButton(text);
       if (button) {
         try {
           const image = ticketImage(text, publicBase());
@@ -126,7 +112,7 @@ export const engineExtras = (base: RawKV): Omit<EngineDeps, "flows" | "state" | 
 
 /** Runs the flows of the official number on messages the webhook just stored. */
 export async function runOfficialFlows(fresh: StoredMessage[], io: OfficialIO) {
-  const flows = withSurveyFlows(await flowsFor(io.base, "official"));
+  const flows = await flowsFor(io.base, "official");
   if (!flows.length || (await isPaused(io.base))) return [];
   const channel = officialChannel(io);
   const deps: EngineDeps = { flows, state: io.state, store: io.store, channel, deadline: Date.now() + 45_000, ...engineExtras(io.base), meetings: meetings(io.base, io.store), merchant: async (chat) => merchantContext(await findMerchant(io.base, chat)) };

@@ -29,14 +29,3 @@ test("older pages walk back through a long chat without repeats or gaps", async 
   const none = await store.messages(CHAT, 60, oldest[0]!.timestamp);
   assert.equal(none.length, 0);
 });
-
-test("the chat list pages back with a before-cursor, newest first, without repeats", async () => {
-  const store = new Store(new MemoryKV(), "p:");
-  for (let i = 1; i <= 5; i++) await store.saveMessage({ id: `c${i}`, waId: `96650000000${i}@s.whatsapp.net`, direction: "in", type: "text", text: "x", timestamp: BASE + i });
-  const first = await store.conversations(2, undefined, BASE + 10);
-  assert.deepEqual(first.map((c) => c.lastAt), [BASE + 5, BASE + 4]);
-  const second = await store.conversations(2, undefined, BASE + 10, first[1]!.lastAt);
-  assert.deepEqual(second.map((c) => c.lastAt), [BASE + 3, BASE + 2]);
-  const rest = await store.conversations(10, undefined, BASE + 10, second[1]!.lastAt);
-  assert.deepEqual(rest.map((c) => c.lastAt), [BASE + 1]);
-});
