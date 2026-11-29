@@ -263,7 +263,7 @@ function App({ secret, status }: { secret: string; status: Status }) {
               ))}
               {chatsApi.data && !dq && chats.length >= chatLimit && chatLimit < 200 && (
                 <li style={{ textAlign: "center", padding: "10px 0" }}>
-                  <button type="button" className="btn ghost small" onClick={() => setChatLimit((n) => Math.min(200, n + 60))}>عرض محادثات أقدم</button>
+                  <button type="button" className="btn ghost small" onClick={() => setChatLimit(200)}>عرض الكل</button>
                 </li>
               )}
             </ul>
