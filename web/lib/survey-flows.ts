@@ -47,13 +47,11 @@ export const TEXT = {
     "رد برقم الخيار (1 أو 2 أو 3).",
   ].join("\n"),
   newStore: [
-    "نشكرك على اهتمامك بزيادة وثقتك فينا 💜",
+    "نشكرك على اهتمامك بزيادة 💜",
     "",
-    "زيادة مصممة لمساعدة المتاجر اللي عندها طلبات ومبيعات فعلية على تحقيق إيرادات أعلى من زوارها وعملائها الحاليين.",
+    "التطبيق يساعد المتاجر اللي عندها مبيعات فعلية على استثمار طلباتها وزيادة إيراداتها من خلال رفع متوسط قيمة السلة.",
     "",
-    "لذلك نفضّل أن تبدأ معنا بعد انطلاق مبيعات متجرك، حتى نتمكن من تحليل بيانات الطلبات وتحديد فرص حقيقية لزيادة حجم السلة وتحقيق نتائج ملموسة وقابلة للقياس.",
-    "",
-    "نتمنى لك بداية موفقة، ونسعد بانضمامك إلينا مستقبلاً! 🚀",
+    "متحمسين لنجاحك، ونتطلع لانضمامك لنا بعد بدء مبيعات متجرك. خلّك جاهز لنمو أكبر!",
   ].join("\n"),
   growth: OFFER,
   expansion: OFFER,
@@ -127,12 +125,12 @@ export function surveyFlows(): PortableFlow[] {
         { type: "tag", tag: TAG.expansion },
       ],
     },
-    // A merchant already past the choice (answered, or sent the intro again) who taps a button gets that choice's approved answer
+    // A merchant who taps a button with no survey state (already answered, or the intro reached them some other way) gets that choice's approved answer
     // again, never the file reminder. Only the exact button title counts; a typed number after the choice means something else.
     ...([[TEXT.newStore, [TAG.newStore]], [TEXT.growth, [TAG.growth]], [TEXT.expansion, [TAG.expansion]]] as [string, string[]][]).map(([reply, tags], i) => ({
       ...base,
       name: `استبيان: ضغط زر ${i + 1} بعد الاختيار`,
-      conditions: [tag("contains", TAG.answered), tag("not_contains", TAG.received), text("regex", `^\\s*${BUTTONS[i]}\\s*$`)],
+      conditions: [text("regex", `^\\s*${BUTTONS[i]}\\s*$`)],
       actions: [{ type: "reply", text: reply, quote: false }, ...tags.map((t) => ({ type: "tag", tag: t }))],
     })),
     {

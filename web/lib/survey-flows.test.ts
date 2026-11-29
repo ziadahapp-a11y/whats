@@ -206,7 +206,7 @@ test("a button tap after the choice gets that choice's approved answer, never an
   assert.equal((await step("ضغط زر 1", { text: BUTTONS[0] }, past)).matched, true);
   assert.equal((await step("ضغط زر 2", { text: BUTTONS[1] }, past)).matched, true);
   assert.equal((await step("ضغط زر 1", { text: "1" }, past)).matched, false, "a typed number is not a button");
-  assert.equal((await step("ضغط زر 1", { text: BUTTONS[0] }, [...past, TAG.received])).matched, false);
+  assert.equal((await step("ضغط زر 1", { text: BUTTONS[0] }, [])).matched, true, "even with no survey tag at all");
 });
 
 test("through the engine: after choosing 2, tapping the new-store button gets the new-store text and no file reminder", async () => {
