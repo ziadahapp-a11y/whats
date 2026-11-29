@@ -56,8 +56,30 @@ export function linkButton(text: string): LinkButton | null {
   return { body, label, url };
 }
 
+/** {{choices|a|b|c}}: up to three reply buttons under the message (Cloud API "button", titles up to 20 characters). */
+const CHOICES = /\{\{choices\|([^}\n]+)\}\}/;
+export type ReplyButtons = { body: string; titles: string[] };
+
+export function replyButtons(text: string): ReplyButtons | null {
+  const m = CHOICES.exec(text);
+  if (!m) return null;
+  const titles = m[1].split("|").map((t) => t.trim()).filter(Boolean);
+  const body = tidy(text.replace(new RegExp(CHOICES.source, "g"), ""));
+  if (titles.length < 1 || titles.length > 3 || new Set(titles).size !== titles.length || titles.some((t) => t.length > 20) || !body || body.length > 1024) return null;
+  return { body, titles };
+}
+
+/** The Cloud API payload for reply buttons; each button's id is its position. */
+export const replyButtonsPayload = (b: ReplyButtons) => ({
+  type: "interactive",
+  interactive: { type: "button", body: { text: b.body }, action: { buttons: b.titles.map((title, i) => ({ type: "reply", reply: { id: `choice_${i + 1}`, title } })) } },
+});
+
 /** The same reply as plain text, when no button can be sent. */
-export const plainLinks = (text: string) => text.replace(new RegExp(BTN.source, "g"), (_m, l, u) => `${l}: ${u}`).replace(new RegExp(MD.source, "g"), (_m, l, u) => `${l}: ${u}`);
+export const plainLinks = (text: string) =>
+  (CHOICES.test(text) ? text.replace(new RegExp(CHOICES.source, "g"), "").trimEnd() : text)
+    .replace(new RegExp(BTN.source, "g"), (_m, l, u) => `${l}: ${u}`)
+    .replace(new RegExp(MD.source, "g"), (_m, l, u) => `${l}: ${u}`);
 
 /** The Cloud API payload for one link button. */
 export const ctaPayload = (b: LinkButton, image?: string) => ({

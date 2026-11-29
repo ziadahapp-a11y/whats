@@ -5,7 +5,7 @@ import { MemoryRawKV } from "./wa/auth";
 import { runFlows, testFlow, type Channel, type EngineDeps } from "./flows/engine";
 import { FlowInput, type Flow } from "./flows/types";
 import { exportFlows, parseImport } from "./flows/portable";
-import { builtinSurveyFlows, surveyFlows, TAG, TEXT, withSurveyFlows } from "./survey-flows";
+import { builtinSurveyFlows, INTRO, surveyFlows, TAG, TEXT, withSurveyFlows } from "./survey-flows";
 
 const NOW = 1_790_000_000_000;
 const CHAT = "966500000001@s.whatsapp.net";
@@ -105,7 +105,7 @@ test("two 'تم' arriving together each get exactly one reply", async () => {
   await deps.store.saveMessage(b);
   await Promise.all([runFlows(deps, [a], NOW), runFlows(deps, [b], NOW)]);
   assert.equal(sent.length, 2, "each تم gets a reply");
-  assert.ok(sent.every((t) => t === TEXT.intro), "the first is the intro; the second is the same approved reply");
+  assert.ok(sent.every((t) => t === INTRO), "the first is the intro; the second is the same approved reply");
 });
 
 test("a تم from a chat already in the survey gets the same intro, and the tags stay as they are", async () => {
@@ -135,7 +135,7 @@ test("a تم reaches the survey before a broader flow can claim it", async () =>
   const m = incoming("p1", "تم");
   await deps.store.saveMessage(m);
   await runFlows(deps, [m], NOW);
-  assert.deepEqual(sent, [TEXT.intro]);
+  assert.deepEqual(sent, [INTRO]);
 });
 
 test("a burst of تم from many merchants all get a reply, past the old 30 an hour", async () => {
@@ -144,4 +144,54 @@ test("a burst of تم from many merchants all get a reply, past the old 30 an ho
   for (const m of msgs) await deps.store.saveMessage(m);
   await runFlows(deps, msgs, NOW);
   assert.equal(sent.length, 45);
+});
+
+test("the intro goes out as three reply buttons, and as the same text where buttons cannot", async () => {
+  const { replyButtons, replyButtonsPayload, plainLinks } = await import("./flows/links");
+  const b = replyButtons(INTRO)!;
+  assert.deepEqual(b.titles, ["1 - متجر جديد", "2 - مبيعات متوسطة", "3 - مبيعات عالية"]);
+  assert.equal(b.body, TEXT.intro);
+  const p = replyButtonsPayload(b) as { interactive: { type: string; action: { buttons: { reply: { id: string; title: string } }[] } } };
+  assert.equal(p.interactive.type, "button");
+  assert.deepEqual(p.interactive.action.buttons.map((x) => x.reply.id), ["choice_1", "choice_2", "choice_3"]);
+  assert.equal(plainLinks(INTRO), TEXT.intro, "the fallback is the approved text, unchanged");
+  // every button title is answered by its flow: the tap arrives as the title
+  for (const [i, t] of b.titles.entries()) assert.ok(new RegExp(`^\\s*${i + 1}(?!\\d)`).test(t));
+});
+
+test("reply buttons reject more than three, repeats and long titles", async () => {
+  const { replyButtons } = await import("./flows/links");
+  assert.equal(replyButtons("x {{choices|a|b|c|d}}"), null);
+  assert.equal(replyButtons("x {{choices|a|a}}"), null);
+  assert.equal(replyButtons("x {{choices|" + "ط".repeat(21) + "}}"), null);
+  assert.equal(replyButtons("no buttons"), null);
+});
+
+test("the Cloud API channel sends buttons, saves them, and falls back to text when they are rejected", async () => {
+  const { officialChannel } = await import("./flows/sync");
+  const calls: Record<string, unknown>[] = [];
+  const saved: string[] = [];
+  const mk = (rejectInteractive: boolean) =>
+    officialChannel({
+      base: {} as never,
+      state: {} as never,
+      normalize: (p: string) => p,
+      store: { window: async () => ({ windowOpen: true }), saveMessage: async (m: { type: string }) => void saved.push(m.type) } as never,
+      graph: {
+        markRead: async () => ({}),
+        sendMessage: async (_to: string, payload: Record<string, unknown>) => {
+          calls.push(payload);
+          if (rejectInteractive && payload.type === "interactive") throw new Error("rejected");
+          return { messageId: `w${calls.length}` };
+        },
+      },
+    });
+  await mk(false).sendText!("966500000001", INTRO);
+  assert.equal(calls.at(-1)!.type, "interactive");
+  assert.equal(saved.at(-1), "interactive");
+  calls.length = 0;
+  await mk(true).sendText!("966500000001", INTRO);
+  assert.deepEqual(calls.map((c) => c.type), ["interactive", "text"]);
+  assert.equal((calls[1].text as { body: string }).body, TEXT.intro);
+  assert.equal(saved.at(-1), "text");
 });

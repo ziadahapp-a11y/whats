@@ -13,7 +13,7 @@ import { fileUrl, loadFile, publicBase, saveFile } from "../files";
 import { knowledgeContext } from "../kb/store";
 import { catchUpUnanswered, runFlows, type Channel, type EngineDeps } from "./engine";
 import { flowsFor, isPaused } from "./storage";
-import { ctaPayload, linkButton, plainLinks, ticketImage } from "./links";
+import { ctaPayload, linkButton, plainLinks, replyButtons, replyButtonsPayload, ticketImage } from "./links";
 import { sendFollowups } from "./followup";
 import { sendRatings } from "./rating";
 import { findMerchant, merchantContext } from "../merchants";
@@ -77,7 +77,20 @@ export function officialChannel(io: OfficialIO): Channel {
       if (!w.windowOpen) throw new Error("the 24-hour window is closed; use a template");
       const save = (id: string, type: string, body: string) =>
         io.store.saveMessage({ id, waId: chat, direction: "out", type, text: body, timestamp: Math.floor(Date.now() / 1000), status: "sent", source: "api", replyTo });
-      const button = linkButton(text);
+      const choices = replyButtons(text);
+      if (choices) {
+        let sent: string | undefined;
+        try {
+          sent = (await io.graph.sendMessage(chat, replyButtonsPayload(choices), replyTo)).messageId;
+        } catch {
+          // rejected buttons must not lose the reply: it goes out as text below
+        }
+        if (sent) {
+          await save(sent, "interactive", `${choices.body}\n[${choices.titles.join(" | ")}]`);
+          return sent;
+        }
+      }
+      const button = choices ? null : linkButton(text);
       if (button) {
         try {
           const image = ticketImage(text, publicBase());

@@ -74,6 +74,9 @@ export const TEXT = {
   fileWrong: "أحتاج ملف الطلبات بصيغة Excel (xlsx) أو CSV. تقدر تصدّره من قسم الطلبات في لوحة متجرك. وإذا تحتاج مساعدة، قل لي المنصة (زد أو سلة) وأشرح لك.",
 };
 
+/** The intro with the three options as reply buttons; where buttons cannot go out, the numbered list in the text does the same. */
+export const INTRO = `${TEXT.intro}\n\n{{choices|1 - متجر جديد|2 - مبيعات متوسطة|3 - مبيعات عالية}}`;
+
 const AI_PROMPT = [
   "أنت زيد، مساعد نمو المبيعات في منصة زيادة، وتتواصل مع التجار عبر واتساب.",
   "أسلوبك سعودي احترافي، ودود، مختصر، ومحفّز، بدون مبالغة.",
@@ -97,7 +100,7 @@ export function surveyFlows(): PortableFlow[] {
       name: "استبيان: بدء عند تم",
       conditions: [text("regex", START), tag("not_contains", [TAG.wait, TAG.answered, TAG.file, TAG.received].join("،"))],
       actions: [
-        { type: "reply", text: TEXT.intro, quote: false },
+        { type: "reply", text: INTRO, quote: false },
         { type: "tag", tag: TAG.wait },
       ],
     },
@@ -106,7 +109,7 @@ export function surveyFlows(): PortableFlow[] {
       ...base,
       name: `استبيان: تم مكررة، رد المقدمة (${t})`,
       conditions: [text("regex", START), tag("contains", t)],
-      actions: [{ type: "reply", text: TEXT.intro, quote: false }],
+      actions: [{ type: "reply", text: INTRO, quote: false }],
     })),
     {
       ...base,
