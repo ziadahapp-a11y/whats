@@ -5,7 +5,7 @@ import { MemoryRawKV } from "./wa/auth";
 import { runFlows, testFlow, type Channel, type EngineDeps } from "./flows/engine";
 import { FlowInput, type Flow } from "./flows/types";
 import { exportFlows, parseImport } from "./flows/portable";
-import { surveyFlows, TAG } from "./survey-flows";
+import { surveyFlows, TAG, TEXT } from "./survey-flows";
 
 const NOW = 1_790_000_000_000;
 const CHAT = "966500000001@s.whatsapp.net";
@@ -97,12 +97,24 @@ test("a failing AI answer sends nothing to the merchant; the survey stays on the
   assert.ok(logs.length > 0, "the run is logged");
 });
 
-test("two 'تم' arriving together start the survey once", async () => {
+test("two 'تم' arriving together each get exactly one reply", async () => {
   const { deps, sent } = live();
   const a = incoming("t1", "تم");
   const b = incoming("t2", "تم ✅", 1);
   await deps.store.saveMessage(a);
   await deps.store.saveMessage(b);
   await Promise.all([runFlows(deps, [a], NOW), runFlows(deps, [b], NOW)]);
-  assert.equal(sent.length, 1, "the intro must go out once");
+  assert.equal(sent.length, 2, "each تم gets a reply");
+  assert.ok(sent.every((t) => t === TEXT.intro), "the first is the intro; the second is the same approved reply");
+});
+
+test("a تم from a chat already in the survey gets the same intro, and the tags stay as they are", async () => {
+  for (const t of [TAG.wait, TAG.answered, TAG.file, TAG.received]) {
+    const { deps } = fixture();
+    const flow = flows.find((f) => f.name.includes(`(${t})`))!;
+    const r = await testFlow(flow, { text: "تم", type: "text", chat: CHAT, sender: "966500000001", tags: [t] }, deps, NOW);
+    assert.equal(r.matched, true, `تم with ${t}`);
+    assert.equal(r.actions[0]?.type, "reply");
+  }
+  assert.equal((await step("تم مكررة", { text: "تماماً" }, [TAG.wait])).matched, false);
 });

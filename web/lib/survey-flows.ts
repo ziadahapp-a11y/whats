@@ -99,6 +99,13 @@ export function surveyFlows(): PortableFlow[] {
         { type: "tag", tag: TAG.wait },
       ],
     },
+    // A "تم" from a chat that is already in the survey gets the same approved intro again, and nothing else changes.
+    ...[TAG.wait, TAG.answered, TAG.file, TAG.received].map((t) => ({
+      ...base,
+      name: `استبيان: تم مكررة، رد المقدمة (${t})`,
+      conditions: [text("regex", START), tag("contains", t)],
+      actions: [{ type: "reply", text: TEXT.intro, quote: false }],
+    })),
     {
       ...base,
       name: "استبيان: الخيار 1 (متجر جديد)",
