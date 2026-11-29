@@ -61,11 +61,17 @@ function App({ secret, status }: { secret: string; status: Status }) {
   }, [q]);
 
   // Cached and polled gently: the cache refreshes whenever a sync, flow or MCP call stores something.
-  const [chatLimit, setChatLimit] = useState(60);
-  const chatsApi = useApi<{ chats: Chat[]; accounts: Account[]; kind: "personal" | "official" }>(`/api/personal/inbox?account=${account}&q=${encodeURIComponent(dq)}&limit=${chatLimit}`, { fresh: 30_000, poll: 60_000 });
+  const [olderChats, setOlderChats] = useState<Chat[]>([]);
+  const [chatsBusy, setChatsBusy] = useState(false);
+  const [chatsDone, setChatsDone] = useState(false);
+  const chatsApi = useApi<{ chats: Chat[]; accounts: Account[]; kind: "personal" | "official" }>(`/api/personal/inbox?account=${account}&q=${encodeURIComponent(dq)}`, { fresh: 30_000, poll: 60_000 });
   const draftsApi = useApi<{ drafts: Draft[] }>("/api/personal/drafts", { poll: 60_000 });
   const threadApi = useApi<Thread>(active ? `/api/personal/inbox?account=${account}&view=messages&chat=${encodeURIComponent(active)}` : null, { fresh: 15_000, poll: 60_000 });
-  const chats = chatsApi.data?.chats ?? [];
+  // The first page (newest 60) plus every older page loaded so far, without repeats.
+  const chats = (() => {
+    const seen = new Set<string>();
+    return [...(chatsApi.data?.chats ?? []), ...olderChats].filter((c) => (seen.has(c.waId) ? false : (seen.add(c.waId), true)));
+  })();
   const accounts = chatsApi.data?.accounts ?? status.accounts.map((a): Account => ({ id: a.id, label: a.label, kind: "personal" }));
   const kind = chatsApi.data?.kind ?? "personal";
   const drafts = draftsApi.data?.drafts ?? [];
@@ -80,6 +86,16 @@ function App({ secret, status }: { secret: string; status: Status }) {
     await Promise.all([chatsApi.reload(), draftsApi.reload()]);
   }, [chatsApi.reload, draftsApi.reload]);
   const loadThread = (_chat?: string) => threadApi.reload();
+
+  // Another account or search starts the older-chat pages again.
+  useEffect(() => {
+    setOlderChats([]);
+    setChatsDone(false);
+  }, [account, dq]);
+
+  useEffect(() => {
+    if (chatsApi.data && chatsApi.data.chats.length < 60) setChatsDone(true);
+  }, [chatsApi.data]);
 
   // A different chat starts again from its newest page.
   useEffect(() => {
@@ -261,9 +277,29 @@ function App({ secret, status }: { secret: string; status: Status }) {
                   </button>
                 </li>
               ))}
-              {chatsApi.data && !dq && chats.length >= chatLimit && chatLimit < 200 && (
+              {chatsApi.data && !dq && !chatsDone && chats.length > 0 && (
                 <li style={{ textAlign: "center", padding: "10px 0" }}>
-                  <button type="button" className="btn ghost small" onClick={() => setChatLimit(200)}>عرض الكل</button>
+                  <button
+                    type="button"
+                    className="btn ghost small"
+                    disabled={chatsBusy}
+                    onClick={async () => {
+                      const oldest = chats[chats.length - 1]?.lastAt;
+                      if (!oldest) return;
+                      setChatsBusy(true);
+                      try {
+                        const r = await call<{ chats: Chat[] }>(secret, `/api/personal/inbox?account=${account}&before=${oldest}&limit=100`);
+                        setOlderChats((prev) => [...prev, ...r.chats]);
+                        if (r.chats.length < 100) setChatsDone(true);
+                      } catch (e) {
+                        say(errMsg(e));
+                      } finally {
+                        setChatsBusy(false);
+                      }
+                    }}
+                  >
+                    {chatsBusy ? "…" : "عرض المزيد من المحادثات"}
+                  </button>
                 </li>
               )}
             </ul>
