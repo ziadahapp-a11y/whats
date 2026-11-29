@@ -1,6 +1,6 @@
 // The merchant survey for the marketing number, as flows for the existing automation engine.
 // A merchant who writes "تم" gets the survey; the choice (1, 2 or 3) decides the answer. Progress is kept
-// in tags, so every step runs once. Files arrive as a tag the dashboard shows for review.
+// in tags, so every step runs once. Medium and high sales are sent to activate the live offer; no file is asked for.
 // Imported flows stay switched off until someone enables them, as with every imported flow.
 
 import type { PortableFlow } from "./flows/portable";
@@ -22,6 +22,15 @@ export const TAG = {
 // "تم" as a word of its own: "تم.", "تم ✅", "تم، أبشر" count; "تماماً" does not.
 const START = "^\\s*تم(?![\\u0621-\\u064A])";
 const CHOICE = (n: number) => `^\\s*${n}(?!\\d)`;
+
+// Medium and high sales get the same answer: activate the live offer from the app page (Zid link; the button label is up to 20 characters).
+const OFFER = [
+  "ممتاز! 💜",
+  "",
+  "نقدر نساعدك تكتشف فرص حقيقية لزيادة مبيعات متجرك من نفس الزوار والعملاء الحاليين، بمجرد تفعيل العرض اليوم راح يبدأ الذكاء الاصطناعي يحلل ويبيع بسهولة.",
+  "",
+  "{{فعّل العرض|https://apps.zid.sa/ar-sa/apps/1826}}",
+].join("\n");
 
 export const TEXT = {
   intro: [
@@ -48,30 +57,8 @@ export const TEXT = {
     "",
     "نتمنى لك بداية موفقة، ونسعد بانضمامك إلينا مستقبلاً! 🚀",
   ].join("\n"),
-  growth: [
-    "ممتاز! 💜",
-    "",
-    "هنا نقدر نساعدك تكتشف فرص حقيقية لزيادة مبيعات متجرك من نفس الزوار والعملاء الحاليين، من خلال تشجيعهم على إضافة منتجات أكثر إلى طلباتهم ورفع متوسط قيمة السلة.",
-    "",
-    "حتى نجهز لك خطة مستهدفة مبنية على أرقام متجرك الفعلية، نحتاج ملف الطلبات لآخر 3 أشهر بصيغة Excel أو CSV. نحتاج منه المنتجات في كل طلب والكميات، ولا نحتاج أي بيانات شخصية للعملاء.",
-    "",
-    "سنحلل أداء الطلبات ومتوسط السلة وفرص البيع الإضافي، ونحدد لك مستهدفات نمو واقعية وخطوات تنفيذية واضحة. 🚀",
-  ].join("\n"),
-  expansion: [
-    "رائع! 🔥",
-    "",
-    "بما أن متجرك يحقق مبيعات جيدة، فالفرصة الآن هي استخراج قيمة أكبر من كل زيارة وكل طلب.",
-    "",
-    "سنساعدك على اكتشاف فرص البيع الإضافي والبيع المتقاطع، وتحفيز العملاء على شراء منتجات أكثر في الطلب الواحد، بما يرفع متوسط قيمة السلة والإيرادات دون الحاجة إلى زيادة عدد الزوار بنفس النسبة.",
-    "",
-    "نأمل إرفاق ملف الطلبات لآخر 3 أشهر بصيغة Excel أو CSV، لنحلل أداء متجرك ونبني خطة توسع بأرقام ومستهدفات قابلة للقياس. 💜",
-  ].join("\n"),
-  fileOk: [
-    "وصلنا الملف، يعطيك العافية! 💜",
-    "",
-    "بنراجع بيانات الطلبات ونحلل أداء متجرك لتحديد فرص زيادة حجم الطلب ومتوسط قيمة السلة، ونبني خطة نمو مستهدفة تناسب أرقامك الحالية.",
-  ].join("\n"),
-  fileWrong: "أحتاج ملف الطلبات بصيغة Excel (xlsx) أو CSV. تقدر تصدّره من قسم الطلبات في لوحة متجرك. وإذا تحتاج مساعدة، قل لي المنصة (زد أو سلة) وأشرح لك.",
+  growth: OFFER,
+  expansion: OFFER,
 };
 
 /** The intro with the three options as reply buttons; where buttons cannot go out, the numbered list in the text does the same. */
@@ -130,7 +117,6 @@ export function surveyFlows(): PortableFlow[] {
         { type: "reply", text: TEXT.growth, quote: false },
         { type: "tag", tag: TAG.answered },
         { type: "tag", tag: TAG.growth },
-        { type: "tag", tag: TAG.file },
       ],
     },
     {
@@ -141,33 +127,16 @@ export function surveyFlows(): PortableFlow[] {
         { type: "reply", text: TEXT.expansion, quote: false },
         { type: "tag", tag: TAG.answered },
         { type: "tag", tag: TAG.expansion },
-        { type: "tag", tag: TAG.file },
       ],
     },
     // A merchant already past the choice (answered, or sent the intro again) who taps a button gets that choice's approved answer
     // again, never the file reminder. Only the exact button title counts; a typed number after the choice means something else.
-    ...([[TEXT.newStore, [TAG.newStore]], [TEXT.growth, [TAG.growth, TAG.file]], [TEXT.expansion, [TAG.expansion, TAG.file]]] as [string, string[]][]).map(([reply, tags], i) => ({
+    ...([[TEXT.newStore, [TAG.newStore]], [TEXT.growth, [TAG.growth]], [TEXT.expansion, [TAG.expansion]]] as [string, string[]][]).map(([reply, tags], i) => ({
       ...base,
       name: `استبيان: ضغط زر ${i + 1} بعد الاختيار`,
       conditions: [tag("contains", TAG.answered), tag("not_contains", TAG.received), text("regex", `^\\s*${BUTTONS[i]}\\s*$`)],
       actions: [{ type: "reply", text: reply, quote: false }, ...tags.map((t) => ({ type: "tag", tag: t }))],
     })),
-    {
-      ...base,
-      name: "استبيان: استلام ملف الطلبات",
-      conditions: [tag("contains", TAG.file), tag("not_contains", TAG.received), { field: "type", op: "equals", value: "document" }],
-      actions: [
-        { type: "reply", text: TEXT.fileOk, quote: false },
-        { type: "tag", tag: TAG.received },
-        { type: "tag", tag: TAG.review },
-      ],
-    },
-    {
-      ...base,
-      name: "استبيان: تذكير بصيغة الملف",
-      conditions: [tag("contains", TAG.file), tag("not_contains", TAG.received), tag("not_contains", TAG.newStore), { field: "type", op: "not_equals", value: "document" }],
-      actions: [{ type: "reply", text: TEXT.fileWrong, quote: false }],
-    },
     {
       name: "استبيان: أسئلة أثناء الاختيار",
       account: ACCOUNT,

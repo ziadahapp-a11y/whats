@@ -54,12 +54,19 @@ test("a side question during the choice gets the AI answer, a choice never does"
   assert.equal((await step("أسئلة", { text: "تم" }, [TAG.wait])).matched, false);
 });
 
-test("the file is taken from a document, and any other message gets the format reminder", async () => {
-  const waiting = [TAG.wait, TAG.answered, TAG.file];
-  assert.equal((await step("استلام", { type: "document" }, waiting)).matched, true);
-  assert.equal((await step("تذكير", { text: "ابي اعرف" }, waiting)).matched, true);
-  assert.equal((await step("استلام", { text: "ابي اعرف" }, waiting)).matched, false);
-  assert.equal((await step("استلام", { type: "document" }, [...waiting, TAG.received])).matched, false, "already received");
+test("medium and high sales are sent to activate the offer, with the Zid link as a button, and no file is asked for", async () => {
+  const { linkButton } = await import("./flows/links");
+  assert.equal(TEXT.growth, TEXT.expansion);
+  const b = linkButton(TEXT.growth)!;
+  assert.equal(b.url, "https://apps.zid.sa/ar-sa/apps/1826");
+  assert.ok(b.label.length <= 20);
+  assert.ok(!/ملف|Excel|CSV/.test(b.body));
+  const names = surveyFlows().map((f) => f.name);
+  assert.ok(!names.some((n) => n.includes("استلام") || n.includes("تذكير")), "the file steps are gone");
+  for (const n of ["الخيار 2", "الخيار 3"]) {
+    const acts = byName(n).actions.filter((a) => a.type === "tag").map((a) => (a as { tag: string }).tag);
+    assert.ok(!acts.includes(TAG.file), "no one is left waiting for a file");
+  }
 });
 
 test("the flows survive the export and import round trip, and the import warns that they start as drafts", () => {
@@ -196,15 +203,13 @@ test("the Cloud API channel sends buttons, saves them, and falls back to text wh
   assert.equal(saved.at(-1), "text");
 });
 
-test("a button tap after the choice gets that choice's approved answer, never the file reminder", async () => {
+test("a button tap after the choice gets that choice's approved answer, never anything else", async () => {
   const { BUTTONS } = await import("./survey-flows");
-  const past = [TAG.wait, TAG.answered, TAG.growth, TAG.file];
+  const past = [TAG.wait, TAG.answered, TAG.growth];
   assert.equal((await step("ضغط زر 1", { text: BUTTONS[0] }, past)).matched, true);
   assert.equal((await step("ضغط زر 2", { text: BUTTONS[1] }, past)).matched, true);
   assert.equal((await step("ضغط زر 1", { text: "1" }, past)).matched, false, "a typed number is not a button");
   assert.equal((await step("ضغط زر 1", { text: BUTTONS[0] }, [...past, TAG.received])).matched, false);
-  // a new-store merchant is not asked for an orders file afterwards
-  assert.equal((await step("تذكير", { text: "ابي اعرف" }, [TAG.wait, TAG.answered, TAG.newStore, TAG.file])).matched, false);
 });
 
 test("through the engine: after choosing 2, tapping the new-store button gets the new-store text and no file reminder", async () => {
