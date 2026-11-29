@@ -75,7 +75,8 @@ export const TEXT = {
 };
 
 /** The intro with the three options as reply buttons; where buttons cannot go out, the numbered list in the text does the same. */
-export const INTRO = `${TEXT.intro}\n\n{{choices|1 - متجر جديد|2 - مبيعات متوسطة|3 - مبيعات عالية}}`;
+export const BUTTONS = ["1 - متجر جديد", "2 - مبيعات متوسطة", "3 - مبيعات عالية"];
+export const INTRO = `${TEXT.intro}\n\n{{choices|${BUTTONS.join("|")}}}`;
 
 const AI_PROMPT = [
   "أنت زيد، مساعد نمو المبيعات في منصة زيادة، وتتواصل مع التجار عبر واتساب.",
@@ -143,6 +144,14 @@ export function surveyFlows(): PortableFlow[] {
         { type: "tag", tag: TAG.file },
       ],
     },
+    // A merchant already past the choice (answered, or sent the intro again) who taps a button gets that choice's approved answer
+    // again, never the file reminder. Only the exact button title counts; a typed number after the choice means something else.
+    ...([[TEXT.newStore, [TAG.newStore]], [TEXT.growth, [TAG.growth, TAG.file]], [TEXT.expansion, [TAG.expansion, TAG.file]]] as [string, string[]][]).map(([reply, tags], i) => ({
+      ...base,
+      name: `استبيان: ضغط زر ${i + 1} بعد الاختيار`,
+      conditions: [tag("contains", TAG.answered), tag("not_contains", TAG.received), text("regex", `^\\s*${BUTTONS[i]}\\s*$`)],
+      actions: [{ type: "reply", text: reply, quote: false }, ...tags.map((t) => ({ type: "tag", tag: t }))],
+    })),
     {
       ...base,
       name: "استبيان: استلام ملف الطلبات",
@@ -156,7 +165,7 @@ export function surveyFlows(): PortableFlow[] {
     {
       ...base,
       name: "استبيان: تذكير بصيغة الملف",
-      conditions: [tag("contains", TAG.file), tag("not_contains", TAG.received), { field: "type", op: "not_equals", value: "document" }],
+      conditions: [tag("contains", TAG.file), tag("not_contains", TAG.received), tag("not_contains", TAG.newStore), { field: "type", op: "not_equals", value: "document" }],
       actions: [{ type: "reply", text: TEXT.fileWrong, quote: false }],
     },
     {

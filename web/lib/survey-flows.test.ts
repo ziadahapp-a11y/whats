@@ -195,3 +195,25 @@ test("the Cloud API channel sends buttons, saves them, and falls back to text wh
   assert.equal((calls[1].text as { body: string }).body, TEXT.intro);
   assert.equal(saved.at(-1), "text");
 });
+
+test("a button tap after the choice gets that choice's approved answer, never the file reminder", async () => {
+  const { BUTTONS } = await import("./survey-flows");
+  const past = [TAG.wait, TAG.answered, TAG.growth, TAG.file];
+  assert.equal((await step("ضغط زر 1", { text: BUTTONS[0] }, past)).matched, true);
+  assert.equal((await step("ضغط زر 2", { text: BUTTONS[1] }, past)).matched, true);
+  assert.equal((await step("ضغط زر 1", { text: "1" }, past)).matched, false, "a typed number is not a button");
+  assert.equal((await step("ضغط زر 1", { text: BUTTONS[0] }, [...past, TAG.received])).matched, false);
+  // a new-store merchant is not asked for an orders file afterwards
+  assert.equal((await step("تذكير", { text: "ابي اعرف" }, [TAG.wait, TAG.answered, TAG.newStore, TAG.file])).matched, false);
+});
+
+test("through the engine: after choosing 2, tapping the new-store button gets the new-store text and no file reminder", async () => {
+  const { deps, sent } = live();
+  const run = async (m: StoredMessage) => { await deps.store.saveMessage(m); await runFlows(deps, [m], NOW); };
+  await run(incoming("a1", "تم"));
+  await run(incoming("a2", "2", 60));
+  await run(incoming("a3", "1 - متجر جديد", 120));
+  assert.deepEqual(sent, [INTRO, TEXT.growth, TEXT.newStore]);
+  await run(incoming("a4", "شكرا", 180));
+  assert.equal(sent.length, 3, "a new-store merchant is not asked for a file");
+});
