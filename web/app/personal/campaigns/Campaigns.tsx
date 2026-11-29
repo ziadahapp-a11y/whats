@@ -72,7 +72,7 @@ const REASON: Record<string, string> = {
 const STATUS: Record<string, string> = {
   dry_run: "جاهزة للبدء",
   running: "شغالة",
-  waiting: "انتظار بعد الدفعة التجريبية",
+  waiting: "انتظار: حد الإرسال لـ24 ساعة",
   halted: "متوقفة",
   completed: "اكتملت",
   cancelled: "ملغاة",
@@ -336,7 +336,7 @@ function App({ secret }: { secret: string }) {
             <strong>{current.cursor}</strong> من {current.total} · أُرسلت {current.sent} · فشلت {current.failed} · تخطّينا {current.skipped}
             {current.skipped > 0 && <span className="hint"> ({Object.entries(current.skippedBy).map(([k, v]) => `${k === "opted_out" ? "منسحب" : "أُرسلت قبل"} ${v}`).join("، ")})</span>}
           </p>
-          {current.status === "waiting" && <p className="hint">انتهت الدفعة التجريبية ({current.pilotSize}). ننتظر {waitLeft} ثانية لنقرأ نتائج التسليم قبل ما نكمل. افتح التقرير وراجع الأخطاء.</p>}
+          {current.status === "waiting" && <p className="hint">الحملة متوقفة مؤقتاً لأن الرقم وصل حد الإرسال في آخر 24 ساعة. تستأنف تلقائياً بعد نحو {waitLeft} ثانية، وتحاول كل 30 دقيقة. افتح التقرير لمراجعة الأخطاء.</p>}
           {current.status === "halted" && <p className="err" role="alert">توقفت: {current.haltReason}</p>}
           {driving && <p className="hint">الإرسال شغال. أبقِ هذه الصفحة مفتوحة؛ لو أغلقتها تقف الحملة مكانها وتكملها من هنا.</p>}
           <div className="actions" style={{ marginTop: 12 }}>
