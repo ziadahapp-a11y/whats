@@ -54,13 +54,10 @@ test("a side question during the choice gets the AI answer, a choice never does"
   assert.equal((await step("أسئلة", { text: "تم" }, [TAG.wait])).matched, false);
 });
 
-test("medium and high sales are sent to activate the offer, with the Zid link as a button, and no file is asked for", async () => {
-  const { linkButton } = await import("./flows/links");
+test("medium and high sales are sent to activate the offer, with no link (the campaign message carries it) and no file", async () => {
   assert.equal(TEXT.growth, TEXT.expansion);
-  const b = linkButton(TEXT.growth)!;
-  assert.equal(b.url, "https://apps.zid.sa/ar-sa/apps/1826");
-  assert.ok(b.label.length <= 20);
-  assert.ok(!/ملف|Excel|CSV/.test(b.body));
+  assert.ok(!/https?:|\{\{/.test(TEXT.growth), "no link or button markup");
+  assert.ok(!/ملف|Excel|CSV/.test(TEXT.growth));
   const names = surveyFlows().map((f) => f.name);
   assert.ok(!names.some((n) => n.includes("استلام") || n.includes("تذكير")), "the file steps are gone");
   for (const n of ["الخيار 2", "الخيار 3"]) {

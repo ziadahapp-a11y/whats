@@ -23,13 +23,11 @@ export const TAG = {
 const START = "^\\s*تم(?![\\u0621-\\u064A])";
 const CHOICE = (n: number) => `^\\s*${n}(?!\\d)`;
 
-// Medium and high sales get the same answer: activate the live offer from the app page (Zid link; the button label is up to 20 characters).
+// Medium and high sales get the same answer: activate the live offer. No link here: the campaign message already carries the merchant's own activation link (Zid or Salla).
 const OFFER = [
   "ممتاز! 💜",
   "",
   "نقدر نساعدك تكتشف فرص حقيقية لزيادة مبيعات متجرك من نفس الزوار والعملاء الحاليين، بمجرد تفعيل العرض اليوم راح يبدأ الذكاء الاصطناعي يحلل ويبيع بسهولة.",
-  "",
-  "{{فعّل العرض|https://apps.zid.sa/ar-sa/apps/1826}}",
 ].join("\n");
 
 export const TEXT = {
