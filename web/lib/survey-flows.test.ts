@@ -5,7 +5,7 @@ import { MemoryRawKV } from "./wa/auth";
 import { runFlows, testFlow, type Channel, type EngineDeps } from "./flows/engine";
 import { FlowInput, type Flow } from "./flows/types";
 import { exportFlows, parseImport } from "./flows/portable";
-import { surveyFlows, TAG, TEXT } from "./survey-flows";
+import { builtinSurveyFlows, surveyFlows, TAG, TEXT, withSurveyFlows } from "./survey-flows";
 
 const NOW = 1_790_000_000_000;
 const CHAT = "966500000001@s.whatsapp.net";
@@ -117,4 +117,31 @@ test("a تم from a chat already in the survey gets the same intro, and the tags
     assert.equal(r.actions[0]?.type, "reply");
   }
   assert.equal((await step("تم مكررة", { text: "تماماً" }, [TAG.wait])).matched, false);
+});
+
+const stored = (name: string, text: string): Flow => ({ ...FlowInput.parse({ name, account: "official", mode: "auto", stopOnMatch: true, conditions: [], actions: [{ type: "reply", text, quote: false }] }), id: name, createdAt: NOW, updatedAt: NOW, activeFrom: 0 }) as Flow;
+
+test("the survey runs from the code: first in order, an older import of it is left out, and the off switch works", () => {
+  const all = withSurveyFlows([stored("رد عام", "generic"), stored("استبيان: بدء عند تم", "old copy")], {});
+  assert.equal(all.length, builtinSurveyFlows().length + 1);
+  assert.ok(all.slice(0, builtinSurveyFlows().length).every((f) => f.name.startsWith("استبيان:") && f.enabled && f.account === "official" && f.mode === "auto"));
+  assert.equal(all.at(-1)?.name, "رد عام");
+  assert.ok(!all.some((f) => f.actions.some((a) => a.type === "reply" && a.text === "old copy")));
+  assert.equal(withSurveyFlows([stored("رد عام", "generic")], { SURVEY_FLOWS: "off" }).length, 1);
+});
+
+test("a تم reaches the survey before a broader flow can claim it", async () => {
+  const { deps, sent } = live({ flows: withSurveyFlows([stored("رد عام", "generic")], {}) });
+  const m = incoming("p1", "تم");
+  await deps.store.saveMessage(m);
+  await runFlows(deps, [m], NOW);
+  assert.deepEqual(sent, [TEXT.intro]);
+});
+
+test("a burst of تم from many merchants all get a reply, past the old 30 an hour", async () => {
+  const { deps, sent } = live({ flows: withSurveyFlows([], {}) });
+  const msgs = Array.from({ length: 45 }, (_, i): StoredMessage => ({ ...incoming(`b${i}`, "تم"), waId: `96651000${String(i).padStart(4, "0")}@s.whatsapp.net`, sender: `96651000${String(i).padStart(4, "0")}` }));
+  for (const m of msgs) await deps.store.saveMessage(m);
+  await runFlows(deps, msgs, NOW);
+  assert.equal(sent.length, 45);
 });

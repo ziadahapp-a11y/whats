@@ -4,6 +4,7 @@
 // Imported flows stay switched off until someone enables them, as with every imported flow.
 
 import type { PortableFlow } from "./flows/portable";
+import { FlowInput, type Flow } from "./flows/types";
 
 const ACCOUNT = "official";
 
@@ -84,7 +85,8 @@ const AI_PROMPT = [
   "إذا طلب التحدث مع أحد من الفريق، قل إنك ستحوّله للمسؤول.",
 ].join("\n");
 
-const base = { account: ACCOUNT, mode: "auto" as const, stopOnMatch: true, match: "all" as const };
+// maxPerHour is the most the schema allows: a campaign's "تم" buttons arrive in a burst, and each flow's default of 30 an hour would leave the rest without a reply.
+const base = { account: ACCOUNT, mode: "auto" as const, stopOnMatch: true, match: "all" as const, maxPerHour: 1000 };
 const text = (op: "regex" | "not_regex" | "contains" | "not_contains" | "equals" | "not_equals", value: string) => ({ field: "text" as const, op, value });
 const tag = (op: "contains" | "not_contains", value: string) => ({ field: "tag" as const, op, value });
 
@@ -160,8 +162,26 @@ export function surveyFlows(): PortableFlow[] {
       mode: "auto",
       match: "all",
       stopOnMatch: true,
+      maxPerHour: 1000,
       conditions: [tag("contains", TAG.wait), tag("not_contains", TAG.answered), { field: "type", op: "equals", value: "text" }, text("not_regex", "^\\s*(تم(?![\\u0621-\\u064A])|[123](?!\\d))")],
       actions: [{ type: "ai_reply", prompt: AI_PROMPT, quote: false, scope: "chat", context: 12, maxTokens: 500, knowledge: false }],
     },
   ] as PortableFlow[];
+}
+
+const SURVEY_PREFIX = "استبيان:";
+
+/** The survey as live flows built from this code: always enabled, on the official number, answering automatically. */
+export function builtinSurveyFlows(): Flow[] {
+  return surveyFlows().map((f) => ({ ...FlowInput.parse(f), id: `builtin:${f.name}`, createdAt: 0, updatedAt: 0, activeFrom: 0 }) as Flow);
+}
+
+/**
+ * The flows the official number runs: the survey from this code first, so a "تم" reaches it before any broader
+ * flow can claim the message, then the stored flows. Stored flows named like a survey flow (an older import of
+ * the same survey) are left out so nothing answers twice; they are not deleted. SURVEY_FLOWS=off turns this off.
+ */
+export function withSurveyFlows(stored: Flow[], env: Record<string, string | undefined> = process.env): Flow[] {
+  if (env.SURVEY_FLOWS === "off") return stored;
+  return [...builtinSurveyFlows(), ...stored.filter((f) => !f.name.startsWith(SURVEY_PREFIX))];
 }

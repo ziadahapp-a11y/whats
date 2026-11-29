@@ -19,6 +19,7 @@ import { sendRatings } from "./rating";
 import { findMerchant, merchantContext } from "../merchants";
 import { meetings, sendMeetingReminders } from "./meetings";
 import type { StoredMessage } from "../store";
+import { withSurveyFlows } from "../survey-flows";
 
 /** how often the official number re-reads all chats for catch-ups, follow-ups and meeting reminders */
 export const HOUSEKEEP_SECS = 1800;
@@ -112,7 +113,7 @@ export const engineExtras = (base: RawKV): Omit<EngineDeps, "flows" | "state" | 
 
 /** Runs the flows of the official number on messages the webhook just stored. */
 export async function runOfficialFlows(fresh: StoredMessage[], io: OfficialIO) {
-  const flows = await flowsFor(io.base, "official");
+  const flows = withSurveyFlows(await flowsFor(io.base, "official"));
   if (!flows.length || (await isPaused(io.base))) return [];
   const channel = officialChannel(io);
   const deps: EngineDeps = { flows, state: io.state, store: io.store, channel, deadline: Date.now() + 45_000, ...engineExtras(io.base), meetings: meetings(io.base, io.store), merchant: async (chat) => merchantContext(await findMerchant(io.base, chat)) };
