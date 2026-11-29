@@ -46,6 +46,9 @@ test("each choice gets its own answer and category", async () => {
   assert.equal((await step("الخيار 2", { text: "2" }, [TAG.wait])).matched, true);
   assert.equal((await step("الخيار 1", { text: "2" }, [TAG.wait])).matched, false);
   assert.equal((await step("الخيار 1", { text: "1" }, [TAG.wait, TAG.answered])).matched, false, "answered once");
+  assert.equal((await step("الخيار 1", { text: "1" }, [])).matched, true, "a typed 1 counts even when the intro set no tag");
+  assert.equal((await step("الخيار 1", { text: "١" }, [])).matched, true, "Arabic digits count");
+  assert.equal((await step("الخيار 1", { text: "10" }, [])).matched, false);
 });
 
 test("a side question during the choice gets the AI answer, a choice never does", async () => {

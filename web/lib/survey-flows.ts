@@ -21,7 +21,9 @@ export const TAG = {
 
 // "تم" as a word of its own: "تم.", "تم ✅", "تم، أبشر" count; "تماماً" does not.
 const START = "^\\s*تم(?![\\u0621-\\u064A])";
-const CHOICE = (n: number) => `^\\s*${n}(?!\\d)`;
+// "1" or "١" as the answer, alone or followed by words ("1 نعم"), never part of a longer number.
+const AR_DIGIT = ["٠", "١", "٢", "٣"];
+const CHOICE = (n: number) => `^\\s*[${n}${AR_DIGIT[n]}](?![\\d٠-٩])`;
 
 // Medium and high sales get the same answer: activate the live offer. No link here: the campaign message already carries the merchant's own activation link (Zid or Salla).
 const OFFER = [
@@ -98,7 +100,7 @@ export function surveyFlows(): PortableFlow[] {
     {
       ...base,
       name: "استبيان: الخيار 1 (متجر جديد)",
-      conditions: [tag("contains", TAG.wait), tag("not_contains", TAG.answered), text("regex", CHOICE(1))],
+      conditions: [tag("not_contains", TAG.answered), text("regex", CHOICE(1))],
       actions: [
         { type: "reply", text: TEXT.newStore, quote: false },
         { type: "tag", tag: TAG.answered },
@@ -108,7 +110,7 @@ export function surveyFlows(): PortableFlow[] {
     {
       ...base,
       name: "استبيان: الخيار 2 (مبيعات متوسطة)",
-      conditions: [tag("contains", TAG.wait), tag("not_contains", TAG.answered), text("regex", CHOICE(2))],
+      conditions: [tag("not_contains", TAG.answered), text("regex", CHOICE(2))],
       actions: [
         { type: "reply", text: TEXT.growth, quote: false },
         { type: "tag", tag: TAG.answered },
@@ -118,7 +120,7 @@ export function surveyFlows(): PortableFlow[] {
     {
       ...base,
       name: "استبيان: الخيار 3 (مبيعات عالية)",
-      conditions: [tag("contains", TAG.wait), tag("not_contains", TAG.answered), text("regex", CHOICE(3))],
+      conditions: [tag("not_contains", TAG.answered), text("regex", CHOICE(3))],
       actions: [
         { type: "reply", text: TEXT.expansion, quote: false },
         { type: "tag", tag: TAG.answered },
@@ -140,7 +142,7 @@ export function surveyFlows(): PortableFlow[] {
       match: "all",
       stopOnMatch: true,
       maxPerHour: 1000,
-      conditions: [tag("contains", TAG.wait), tag("not_contains", TAG.answered), { field: "type", op: "equals", value: "text" }, text("not_regex", "^\\s*(تم(?![\\u0621-\\u064A])|[123](?!\\d))")],
+      conditions: [tag("contains", TAG.wait), tag("not_contains", TAG.answered), { field: "type", op: "equals", value: "text" }, text("not_regex", "^\\s*(تم(?![\\u0621-\\u064A])|[123١٢٣](?![\\d٠-٩]))")],
       actions: [{ type: "ai_reply", prompt: AI_PROMPT, quote: false, scope: "chat", context: 12, maxTokens: 500, knowledge: false }],
     },
   ] as PortableFlow[];
