@@ -1,8 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { call, errMsg, invalidate, uploadPieces, useApi, useSession, type Status } from "../shared";
-import { mediaKind, mediaProblem } from "@/lib/media";
+import { call, errMsg, invalidate, useApi, useSession, type Status } from "../shared";
 import { Select } from "../Select";
 
 type Chat = { waId: string; name?: string; lastAt: number; last?: { text: string; direction: "in" | "out"; type: string }; group: boolean; windowOpen?: boolean; tags: string[]; drafts: number };
@@ -12,8 +11,7 @@ type Draft = { id: string; account: string; accountLabel?: string; flowName: str
 
 const EMOJIS = ["👍", "❤️", "😂", "🙏", "✅"];
 const initial = (s: string) => [...s.replace(/^\+/, "").trim()][0] ?? "؟";
-// A profile name with no letters or digits (e.g. a lone "،") is treated as no name, so the number shows.
-const label = (c: { waId: string; name?: string }) => (c.name && /[\p{L}\p{N}]/u.test(c.name) ? c.name : c.waId.endsWith("@g.us") ? "مجموعة" : /^\d/.test(c.waId) ? "+" + c.waId.split("@")[0] : c.waId);
+const label = (c: { waId: string; name?: string }) => c.name || (c.waId.endsWith("@g.us") ? "مجموعة" : "+" + c.waId.split("@")[0]);
 
 function short(sec: number) {
   if (!sec) return "";
@@ -30,26 +28,17 @@ export function Inbox() {
 }
 
 function App({ secret, status }: { secret: string; status: Status }) {
-  // The official number is the live one when it is set up; personal numbers stay one pick away.
-  const [account, setAccount] = useState(status.official ? "official" : "main");
+  const [account, setAccount] = useState("main");
   const [q, setQ] = useState("");
   const [dq, setDq] = useState("");
   const [active, setActive] = useState<string | null>(null);
   const [tab, setTab] = useState<"chats" | "drafts">("chats");
   const [text, setText] = useState("");
   const [replyTo, setReplyTo] = useState<Msg | null>(null);
-  // Older messages loaded on demand, oldest first; they sit above the newest page.
-  const [older, setOlder] = useState<Msg[]>([]);
-  const [olderBusy, setOlderBusy] = useState(false);
-  const [noMoreOlder, setNoMoreOlder] = useState(false);
   const [tag, setTag] = useState("");
   const [busy, setBusy] = useState("");
   const [toast, setToast] = useState("");
   const [newTo, setNewTo] = useState("");
-  const [file, setFile] = useState<File | null>(null);
-  const [tplOpen, setTplOpen] = useState(false);
-  const [progress, setProgress] = useState(0);
-  const fileInput = useRef<HTMLInputElement>(null);
   const [bf, setBf] = useState<{ running: boolean; line: string }>({ running: false, line: "" });
   const stopBf = useRef(false);
   const bottom = useRef<HTMLDivElement>(null);
@@ -61,10 +50,9 @@ function App({ secret, status }: { secret: string; status: Status }) {
   }, [q]);
 
   // Cached and polled gently: the cache refreshes whenever a sync, flow or MCP call stores something.
-  const [chatLimit, setChatLimit] = useState(60);
-  const chatsApi = useApi<{ chats: Chat[]; accounts: Account[]; kind: "personal" | "official" }>(`/api/personal/inbox?account=${account}&q=${encodeURIComponent(dq)}&limit=${chatLimit}`, { fresh: 30_000, poll: 60_000 });
-  const draftsApi = useApi<{ drafts: Draft[] }>("/api/personal/drafts", { poll: 60_000 });
-  const threadApi = useApi<Thread>(active ? `/api/personal/inbox?account=${account}&view=messages&chat=${encodeURIComponent(active)}` : null, { fresh: 15_000, poll: 60_000 });
+  const chatsApi = useApi<{ chats: Chat[]; accounts: Account[]; kind: "personal" | "official" }>(`/api/personal/inbox?account=${account}&q=${encodeURIComponent(dq)}`, { fresh: 10_000, poll: 20_000 });
+  const draftsApi = useApi<{ drafts: Draft[] }>("/api/personal/drafts", { poll: 20_000 });
+  const threadApi = useApi<Thread>(active ? `/api/personal/inbox?account=${account}&view=messages&chat=${encodeURIComponent(active)}` : null, { fresh: 5_000, poll: 20_000 });
   const chats = chatsApi.data?.chats ?? [];
   const accounts = chatsApi.data?.accounts ?? status.accounts.map((a): Account => ({ id: a.id, label: a.label, kind: "personal" }));
   const kind = chatsApi.data?.kind ?? "personal";
@@ -80,12 +68,6 @@ function App({ secret, status }: { secret: string; status: Status }) {
     await Promise.all([chatsApi.reload(), draftsApi.reload()]);
   }, [chatsApi.reload, draftsApi.reload]);
   const loadThread = (_chat?: string) => threadApi.reload();
-
-  // A different chat starts again from its newest page.
-  useEffect(() => {
-    setOlder([]);
-    setNoMoreOlder(false);
-  }, [active]);
 
   useEffect(() => {
     if (chatsApi.error) say(chatsApi.error);
@@ -111,59 +93,32 @@ function App({ secret, status }: { secret: string; status: Status }) {
     e.preventDefault();
     const to = active ?? newTo;
     const body = text.trim();
-    const attach = active ? file : null;
-    if ((!body && !attach) || !to) return;
+    if (!body || !to) return;
     const reply = replyTo;
     // Show the message at once; the server answer replaces it, a failure puts the text back.
     if (active) {
       threadApi.set((prev) => ({
         ...(prev ?? { tags: [], messages: [] }),
-        messages: [...(prev?.messages ?? []), { id: `tmp-${Date.now()}`, waId: to, direction: "out", type: attach ? mediaKind(attach.type) ?? "document" : "text", ...(attach ? { caption: body, filename: attach.name } : { text: body }), timestamp: Math.floor(Date.now() / 1000), status: "sending", replyTo: reply?.id }],
+        messages: [...(prev?.messages ?? []), { id: `tmp-${Date.now()}`, waId: to, direction: "out", type: "text", text: body, timestamp: Math.floor(Date.now() / 1000), status: "sending", replyTo: reply?.id }],
       }));
     }
     setText("");
     setReplyTo(null);
-    setFile(null);
     stick.current = true;
     setBusy("send");
     try {
-      if (attach) {
-        setProgress(1);
-        const id = await uploadPieces(secret, attach, attach.name, setProgress);
-        await call(secret, "/api/personal/inbox", { body: { op: "media", account, chat: to, text: body, replyTo: reply?.id, upload: id } });
-      } else {
-        await call(secret, "/api/personal/inbox", { body: { op: "send", account, chat: to, text: body, replyTo: reply?.id } });
-      }
+      await call(secret, "/api/personal/inbox", { body: { op: "send", account, chat: to, text: body, replyTo: reply?.id } });
       invalidate("/api/personal/inbox");
       if (!active) setNewTo("");
       await Promise.all([loadChats(), active ? loadThread(active) : undefined]);
     } catch (err) {
       setText(body);
       setReplyTo(reply);
-      if (attach) setFile(attach);
       say(errMsg(err));
       if (active) await loadThread(active);
     } finally {
       setBusy("");
-      setProgress(0);
     }
-  };
-
-  useEffect(() => (setFile(null), setTplOpen(false)), [active, account]);
-  const afterTemplate = async () => {
-    setTplOpen(false);
-    say("انرسل القالب");
-    invalidate("/api/personal/inbox");
-    if (!active) setNewTo("");
-    await Promise.all([loadChats(), active ? loadThread(active) : undefined]);
-  };
-
-  const pickFile = (f: File | undefined) => {
-    if (fileInput.current) fileInput.current.value = "";
-    if (!f) return;
-    const problem = mediaProblem(f.type, f.size);
-    if (problem) return say(problem);
-    setFile(f);
   };
 
   const sync = () =>
@@ -215,11 +170,7 @@ function App({ secret, status }: { secret: string; status: Status }) {
   const here = drafts.filter((d) => d.account === account && d.chat === active);
   const pending = drafts.length;
   const open = !!active;
-  const shown = (() => {
-    const seen = new Set<string>();
-    return [...older, ...(thread?.messages ?? [])].filter((m) => (seen.has(m.id) ? false : (seen.add(m.id), true)));
-  })();
-  const msgById = new Map(shown.map((m) => [m.id, m]));
+  const msgById = new Map((thread?.messages ?? []).map((m) => [m.id, m]));
 
   return (
     <>
@@ -261,11 +212,6 @@ function App({ secret, status }: { secret: string; status: Status }) {
                   </button>
                 </li>
               ))}
-              {chatsApi.data && !dq && chats.length >= chatLimit && chatLimit < 200 && (
-                <li style={{ textAlign: "center", padding: "10px 0" }}>
-                  <button type="button" className="btn ghost small" onClick={() => setChatLimit((n) => Math.min(200, n + 60))}>عرض محادثات أقدم</button>
-                </li>
-              )}
             </ul>
           ) : (
             <ul className="chatlist">
@@ -297,22 +243,13 @@ function App({ secret, status }: { secret: string; status: Status }) {
                 <textarea id="newchat-text" placeholder="اكتب رسالتك…" value={text} onChange={(e) => setText(e.target.value)} />
                 <button className="btn solid" disabled={!newTo || !text.trim() || busy === "send"}>{busy === "send" ? "يرسل…" : "أرسل"}</button>
               </form>
-              {kind === "official" && (
-                <>
-                  <p className="hint">الرقم الرسمي يرسل نص حر فقط خلال 24 ساعة من آخر رسالة للعميل. لعميل جديد أو نافذة مسكرة استخدم قالب.</p>
-                  <button type="button" className="btn ghost small" onClick={() => setTplOpen((x) => !x)}>📄 {tplOpen ? "إخفاء القوالب" : "أرسل قالب"}</button>
-                  {tplOpen && <TemplatePanel secret={secret} account={account} to={newTo.replace(/\D/g, "")} onSent={afterTemplate} onError={say} />}
-                </>
-              )}
+              {kind === "official" && <p className="hint">الرقم الرسمي يرسل نص حر فقط خلال 24 ساعة من آخر رسالة للعميل.</p>}
             </div>
           ) : (
             <>
               <header>
                 <button type="button" className="btn ghost small only-narrow" onClick={() => setActive(null)}>← رجوع</button>
-                <h4>
-                  {label({ waId: active!, name: thread?.name ?? chats.find((c) => c.waId === active)?.name })}
-                  {!active!.endsWith("@g.us") && /^\d/.test(active!) && <small dir="ltr" style={{ marginInlineStart: 8, opacity: 0.6, fontWeight: 400 }}>+{active!.split("@")[0]}</small>}
-                </h4>
+                <h4>{thread?.name || label({ waId: active!, name: chats.find((c) => c.waId === active)?.name })}</h4>
                 {(thread?.tags ?? []).map((t) => (
                   <button key={t} type="button" className="tag" title="اضغط لحذف الوسم" onClick={() => tagOp(t, true)}>{t} ×</button>
                 ))}
@@ -320,7 +257,7 @@ function App({ secret, status }: { secret: string; status: Status }) {
                 <button type="button" className="btn ghost small" onClick={markRead} disabled={busy === "read"}>تعليم كمقروء</button>
               </header>
               <div className="msgs" onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; }}>
-                {shown.filter((m) => m.type !== "reaction").map((m) => {
+                {(thread?.messages ?? []).filter((m) => m.type !== "reaction").map((m) => {
                   const quoted = m.replyTo ? msgById.get(m.replyTo) : undefined;
                   const body = m.text ?? m.caption ?? "";
                   return (
@@ -328,7 +265,7 @@ function App({ secret, status }: { secret: string; status: Status }) {
                       {m.direction === "in" && active!.endsWith("@g.us") && <div className="who">{m.senderName || (m.sender ? "+" + m.sender : "")}</div>}
                       {quoted && <div className="quote">{(quoted.text ?? quoted.caption ?? `[${quoted.type}]`).slice(0, 120)}</div>}
                       {body}
-                      {["image", "video", "audio", "document", "sticker"].includes(m.type) && <MediaBody secret={secret} account={account} message={m} />}
+                      {["image", "video", "audio", "document", "sticker"].includes(m.type) && <div className="muted">[{m.type}{m.filename ? `: ${m.filename}` : ""}]</div>}
                       <div className="meta">
                         <time>{new Date(m.timestamp * 1000).toLocaleTimeString("ar", { hour: "2-digit", minute: "2-digit" })}</time>
                         {m.direction === "out" && m.status && <span>{m.status === "read" ? "✓✓ قُرئت" : m.status === "delivered" ? "✓✓" : m.status === "failed" ? "فشل" : m.status === "sending" ? "…" : "✓"}</span>}
@@ -341,31 +278,6 @@ function App({ secret, status }: { secret: string; status: Status }) {
                   );
                 })}
                 {!thread && <div className="skel" style={{ height: 120 }} />}
-                {thread && !noMoreOlder && shown.length > 0 && (
-                  <div style={{ textAlign: "center", margin: "8px 0" }}>
-                    <button
-                      type="button"
-                      className="btn ghost small"
-                      disabled={olderBusy}
-                      onClick={async () => {
-                        const oldest = shown[0]?.timestamp;
-                        if (!oldest || !active) return;
-                        setOlderBusy(true);
-                        try {
-                          const r = await call<{ messages: Msg[] }>(secret, `/api/personal/inbox?account=${account}&view=messages&chat=${encodeURIComponent(active)}&before=${oldest}&limit=60`);
-                          if (r.messages.length === 0) setNoMoreOlder(true);
-                          setOlder((prev) => [...r.messages, ...prev]);
-                        } catch (e) {
-                          say(errMsg(e));
-                        } finally {
-                          setOlderBusy(false);
-                        }
-                      }}
-                    >
-                      {olderBusy ? "…" : "تحميل الرسائل الأقدم"}
-                    </button>
-                  </div>
-                )}
                 <div ref={bottom} />
               </div>
               {here.length > 0 && (
@@ -381,7 +293,7 @@ function App({ secret, status }: { secret: string; status: Status }) {
                     ردّ على: {(replyTo.text ?? replyTo.caption ?? `[${replyTo.type}]`).slice(0, 100)} <button type="button" className="tag" onClick={() => setReplyTo(null)}>×</button>
                   </div>
                 )}
-                {kind === "official" && thread?.window && !thread.window.windowOpen && <p className="hint">انتهت نافذة الـ 24 ساعة لهذا العميل، الإرسال الحر ما يشتغل. اضغط "📄 قالب" تحت.</p>}
+                {kind === "official" && thread?.window && !thread.window.windowOpen && <p className="hint">انتهت نافذة الـ 24 ساعة لهذا العميل، الإرسال الحر ما يشتغل. استخدم قالباً من مساعدك.</p>}
                 <textarea
                   aria-label="الرسالة"
                   placeholder="اكتب رسالة… (Enter للإرسال، Shift+Enter لسطر جديد)"
@@ -394,22 +306,9 @@ function App({ secret, status }: { secret: string; status: Status }) {
                     }
                   }}
                 />
-                {tplOpen && kind === "official" && <TemplatePanel secret={secret} account={account} to={active!} onSent={afterTemplate} onError={say} />}
-                {file && (
-                  <div className="quote">
-                    مرفق: {file.name} ({(file.size / 1024 / 1024).toFixed(1)} ميقا){text.trim() ? "، والنص يروح تعليق عليه" : ""} <button type="button" className="tag" onClick={() => setFile(null)}>×</button>
-                  </div>
-                )}
                 <div className="row">
-                  {kind === "official" && (
-                    <>
-                      <input ref={fileInput} type="file" hidden accept=".jpg,.jpeg,.png,.pdf,.txt,.doc,.docx,.xls,.xlsx,.ppt,.pptx" onChange={(e) => pickFile(e.target.files?.[0])} />
-                      <button type="button" className="btn ghost small" title="إرفاق صورة أو ملف" onClick={() => fileInput.current?.click()} disabled={busy === "send"}>📎 إرفاق</button>
-                      <button type="button" className="btn ghost small" title="رسالة من قالب معتمد" onClick={() => setTplOpen((x) => !x)}>📄 قالب</button>
-                    </>
-                  )}
-                  <span className="hint">{busy === "send" ? (progress > 0 && progress < 100 ? `يرفع الملف… ${progress}%` : "يرسل… قد ياخذ بضع ثواني") : "تنرسل من رقمك الحقيقي فوراً"}</span>
-                  <button className="btn solid" disabled={(!text.trim() && !file) || busy === "send"}>أرسل</button>
+                  <span className="hint">{busy === "send" ? "يرسل… قد ياخذ بضع ثواني" : "تنرسل من رقمك الحقيقي فوراً"}</span>
+                  <button className="btn solid" disabled={!text.trim() || busy === "send"}>أرسل</button>
                 </div>
               </form>
             </>
@@ -418,107 +317,6 @@ function App({ secret, status }: { secret: string; status: Status }) {
       </div>
       {toast && <div className="toast" role="status">{toast}</div>}
     </>
-  );
-}
-
-type Tpl = { name: string; language: string; category: string; body: string; params: number; header: "IMAGE" | "TEXT" | null; headerText?: string };
-
-/** Picks an approved template, fills its variables (and header image) and sends it after a cost check. */
-/** Loads a stored media message with the dashboard token and shows it: image, audio, video or a download link. */
-function MediaBody({ secret, account, message }: { secret: string; account: string; message: { id: string; type: string; filename?: string } }) {
-  const [src, setSrc] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    let url: string | null = null;
-    setSrc(null);
-    setFailed(false);
-    fetch(`/api/personal/media?account=${encodeURIComponent(account)}&id=${encodeURIComponent(message.id)}`, { headers: { Authorization: `Bearer ${secret}` } })
-      .then((r) => {
-        if (!r.ok) throw new Error(String(r.status));
-        return r.blob();
-      })
-      .then((b) => {
-        if (!alive) return;
-        url = URL.createObjectURL(b);
-        setSrc(url);
-      })
-      .catch(() => {
-        if (alive) setFailed(true);
-      });
-    return () => {
-      alive = false;
-      if (url) URL.revokeObjectURL(url);
-    };
-  }, [secret, account, message.id]);
-
-  const label = `[${message.type}${message.filename ? `: ${message.filename}` : ""}]`;
-  if (failed) return <div className="muted">{label} تعذّر فتح الملف</div>;
-  if (!src) return <div className="muted">{label} …</div>;
-  if (message.type === "image" || message.type === "sticker") return <img src={src} alt={message.filename ?? message.type} style={{ maxWidth: "100%", borderRadius: 8, marginTop: 6 }} />;
-  if (message.type === "audio") return <audio controls src={src} style={{ marginTop: 6, maxWidth: "100%" }} />;
-  if (message.type === "video") return <video controls src={src} style={{ marginTop: 6, maxWidth: "100%", borderRadius: 8 }} />;
-  return (
-    <a href={src} download={message.filename ?? "file"} className="muted">
-      {label} تحميل
-    </a>
-  );
-}
-
-function TemplatePanel({ secret, account, to, onSent, onError }: { secret: string; account: string; to: string; onSent: () => Promise<void>; onError: (m: string) => void }) {
-  const api = useApi<{ templates: Tpl[] }>(`/api/personal/inbox?account=${account}&view=templates`, { fresh: 60_000 });
-  const [key, setKey] = useState("");
-  const [params, setParams] = useState<string[]>([]);
-  const [img, setImg] = useState<File | null>(null);
-  const [busy, setBusy] = useState(false);
-  const list = api.data?.templates ?? [];
-  const t = list.find((x) => `${x.name}|${x.language}` === key);
-  const preview = t ? t.body.replace(/\{\{(\d+)\}\}/g, (m, n) => params[Number(n) - 1] || m) : "";
-  const ready = !!t && !!to && params.slice(0, t.params).filter((x) => x.trim()).length === t.params && (t.header !== "IMAGE" || !!img);
-
-  const send = async () => {
-    if (!t) return;
-    const kind = t.category === "MARKETING" ? "تسويقية" : t.category === "UTILITY" ? "خدمات" : t.category;
-    if (!confirm(`نرسل قالب "${t.name}" لـ ${to}؟ هذي رسالة ${kind} وMeta تحاسب عليها.`)) return;
-    setBusy(true);
-    try {
-      const headerUpload = img ? await uploadPieces(secret, img, img.name) : undefined;
-      await call(secret, "/api/personal/inbox", { body: { op: "template", account, chat: to, name: t.name, language: t.language, params: params.slice(0, t.params), body: t.body, headerUpload } });
-      setKey("");
-      setParams([]);
-      setImg(null);
-      await onSent();
-    } catch (e) {
-      onError(errMsg(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="tplpanel" style={{ display: "grid", gap: 8, marginBottom: 8 }}>
-      {api.error && <p className="err small">{api.error}</p>}
-      {!api.error && api.data && !list.length && <p className="hint">ما فيه قوالب معتمدة بعد. أنشئها من صفحة الحملات.</p>}
-      <Select aria-label="القالب" value={key} onChange={(e) => (setKey(e.target.value), setParams([]), setImg(null))}>
-        <option value="">اختر قالباً معتمداً…</option>
-        {list.map((x) => <option key={`${x.name}|${x.language}`} value={`${x.name}|${x.language}`}>{x.name} ({x.language}){x.header === "IMAGE" ? " · صورة" : ""}</option>)}
-      </Select>
-      {t && (
-        <>
-          {t.header === "IMAGE" && (
-            <label className="btn ghost small">
-              {img ? `صورة الرأس: ${img.name}` : "اختر صورة الرأس (JPG أو PNG، أقل من 5 ميقا)"}
-              <input type="file" hidden accept="image/jpeg,image/png" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) f.size > 5 * 1024 * 1024 ? onError("الصورة أكبر من 5 ميقا.") : setImg(f); }} />
-            </label>
-          )}
-          {Array.from({ length: t.params }, (_, i) => (
-            <input key={i} aria-label={`المتغير ${i + 1}`} placeholder={`قيمة {{${i + 1}}}`} value={params[i] ?? ""} onChange={(e) => { const p = [...params]; p[i] = e.target.value; setParams(p); }} />
-          ))}
-          <div className="quote" style={{ whiteSpace: "pre-wrap" }}>{t.headerText ? `${t.headerText}\n` : ""}{preview}</div>
-          <button type="button" className="btn solid" disabled={!ready || busy} onClick={send}>{busy ? "يرسل…" : "أرسل القالب"}</button>
-        </>
-      )}
-    </div>
   );
 }
 

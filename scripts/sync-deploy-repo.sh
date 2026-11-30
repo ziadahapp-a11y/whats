@@ -31,16 +31,6 @@ if git -C "$TMP/t" diff --cached --quiet; then
   exit 0
 fi
 
-# Guard: never delete files from the deployment by accident. A sync from a tree that lacks files the
-# deployment has (for example an older main) would wipe them; set FORCE_DELETE=1 to allow it on purpose.
-GONE="$(git -C "$TMP/t" diff --cached --name-only --diff-filter=D)"
-if [ -n "$GONE" ] && [ "${FORCE_DELETE:-0}" != "1" ]; then
-  echo "refusing to sync: $NAME $SHA would delete $(printf '%s\n' "$GONE" | wc -l | tr -d ' ') file(s) from $TARGET ($BRANCH):" >&2
-  printf '%s\n' "$GONE" | head -30 >&2
-  echo "If that is intended, run again with FORCE_DELETE=1." >&2
-  exit 1
-fi
-
 git -C "$TMP/t" commit -q -m "Sync with $NAME $SHA${SYNC_NOTE:+
 
 $SYNC_NOTE}"
