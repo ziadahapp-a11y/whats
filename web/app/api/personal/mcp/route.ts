@@ -28,7 +28,14 @@ async function guarded(req: Request) {
   if (!cfg.mcpSecret || cfg.mcpSecret.length < 24) {
     return Response.json({ error: "MCP_SECRET is not configured (24+ characters)." }, { status: 503 });
   }
-  const p = await authenticate(req, cfg, base);
+  let p;
+  try {
+    p = await authenticate(req, cfg, base);
+  } catch (e) {
+    // The key store is unreachable: say so (503), do not pretend the key is wrong (401).
+    console.error("key store unavailable", e);
+    return Response.json({ error: "The key store is temporarily unavailable. Try again in a moment." }, { status: 503, headers: { "Retry-After": "5" } });
+  }
   if (!p) {
     return Response.json({ error: "unauthorized: the key in the URL is missing or wrong. Use the full link from /personal (key=wmk_...). Never type or edit the key by hand, and do not add # or other characters after it." }, { status: 401, headers: { "WWW-Authenticate": 'Bearer realm="whats-mcp"' } });
   }

@@ -69,15 +69,12 @@ async function authenticateToken(token: string, cfg: { mcpSecret: string }, base
     if (extra.length >= 24 && safeEqual(token, extra)) return { kind: "extra", id: sha(extra).slice(0, 8), accounts: "*", scope: "full" };
   }
   if (!token.startsWith(TOKEN_PREFIX)) return null;
-  try {
-    const rec = await readKey(base, KEY_PREFIX + sha(token));
-    if (!rec) return null;
-    // Remember when it was last used, at most every ten minutes.
-    if (!rec.lastUsed || Date.now() - rec.lastUsed > 600_000) await base.set(KEY_PREFIX + sha(token), JSON.stringify({ ...rec, lastUsed: Date.now() }));
-    return { kind: "device", id: rec.id, label: rec.label, accounts: rec.accounts, scope: rec.scope };
-  } catch {
-    return null;
-  }
+  // A store failure must not look like a wrong key (401 makes clients ask for a new sign-in), so reads propagate.
+  const rec = await readKey(base, KEY_PREFIX + sha(token));
+  if (!rec) return null;
+  // Remember when it was last used, at most every ten minutes. Best effort: never fail a valid key over it.
+  if (!rec.lastUsed || Date.now() - rec.lastUsed > 600_000) await base.set(KEY_PREFIX + sha(token), JSON.stringify({ ...rec, lastUsed: Date.now() })).catch(() => {});
+  return { kind: "device", id: rec.id, label: rec.label, accounts: rec.accounts, scope: rec.scope };
 }
 
 async function readKey(base: RawKV, key: string): Promise<DeviceKey | null> {
