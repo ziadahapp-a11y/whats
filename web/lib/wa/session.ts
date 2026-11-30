@@ -146,11 +146,6 @@ async function releaseLock(raw: RawKV, token: string) {
   if ((await raw.get(LOCK)) === token) await raw.del(LOCK);
 }
 
-/** Waits for a promise but never longer than `ms`, so one stuck call cannot hold the whole function until Vercel kills it. */
-function within<T>(p: Promise<T>, ms: number): Promise<T | undefined> {
-  return Promise.race([p, new Promise<undefined>((r) => setTimeout(() => r(undefined), ms))]);
-}
-
 export async function lastSync(raw: RawKV): Promise<number | null> {
   const v = await raw.get(LAST_SYNC);
   return v ? Number(v) : null;
@@ -233,7 +228,7 @@ export async function withWhatsApp<T>({ raw, store }: SessionDeps, action: (sock
     }
 
     if (opts.afterDrain) {
-      await within(Promise.allSettled([...work]), 8_000);
+      while (work.size) await Promise.allSettled([...work]);
       try {
         await opts.afterDrain({ sock, fresh, files, deadline: deadline - 6_000 });
       } catch (e) {
@@ -242,7 +237,7 @@ export async function withWhatsApp<T>({ raw, store }: SessionDeps, action: (sock
     }
 
     const result = await action(sock);
-    await within(Promise.allSettled([...work]), 8_000);
+    while (work.size) await Promise.allSettled([...work]);
     await raw.set(LAST_SYNC, String(Math.floor(Date.now() / 1000)));
     await new Promise((r) => setTimeout(r, 400)); // let trailing acks/creds land
     return { result, ingested };
@@ -253,9 +248,9 @@ export async function withWhatsApp<T>({ raw, store }: SessionDeps, action: (sock
     try {
       sock.end(undefined);
     } catch {}
-    await within(Promise.allSettled([...work]), 5_000);
-    await within(auth.flush(), 5_000);
-    await within(releaseLock(raw, lock), 5_000);
+    while (work.size) await Promise.allSettled([...work]);
+    await auth.flush();
+    await releaseLock(raw, lock);
   }
 }
 
