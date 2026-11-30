@@ -82,7 +82,9 @@ export class Store {
 
   /** Every chat id we have seen, most recent first. */
   async allChats(): Promise<string[]> {
-    return this.kv.zrange<string[]>(`${this.p}convs`, 0, -1, { rev: true });
+    // Upstash automaticDeserialization turns pure-digit members (phone numbers) into numbers;
+    // coerce everything back to strings so .includes() and template literals never break.
+    return (await this.kv.zrange<(string | number)[]>(`${this.p}convs`, 0, -1, { rev: true })).map(String);
   }
 
   async setName(waId: string, name: string) {
@@ -111,7 +113,7 @@ export class Store {
   }
 
   async messages(waId: string, limit = 30, before?: number): Promise<StoredMessage[]> {
-    const ids = await this.kv.zrange<string[]>(`${this.p}c:${waId}`, 0, Math.max(limit * 3, 60) - 1, { rev: true });
+    const ids = (await this.kv.zrange<(string | number)[]>(`${this.p}c:${waId}`, 0, Math.max(limit * 3, 60) - 1, { rev: true })).map(String);
     if (!ids.length) return [];
     const rows = await this.kv.mget<(StoredMessage | null)[]>(...ids.map((id) => `${this.p}m:${id}`));
     return rows
@@ -128,7 +130,7 @@ export class Store {
 
   async conversations(limit = 20, query?: string, now = Math.floor(Date.now() / 1000)): Promise<Conversation[]> {
     const scan = query ? 500 : limit;
-    const waIds = await this.kv.zrange<string[]>(`${this.p}convs`, 0, scan - 1, { rev: true });
+    const waIds = (await this.kv.zrange<(string | number)[]>(`${this.p}convs`, 0, scan - 1, { rev: true })).map(String);
     const out: Conversation[] = [];
     const q = query?.toLowerCase().replace(/^\+/, "");
     for (const waId of waIds) {
@@ -145,7 +147,7 @@ export class Store {
   /** Substring search over the most recent messages of the most recent chats. */
   async search(query: string, limit = 20): Promise<StoredMessage[]> {
     const q = query.toLowerCase();
-    const waIds = await this.kv.zrange<string[]>(`${this.p}convs`, 0, 99, { rev: true });
+    const waIds = (await this.kv.zrange<(string | number)[]>(`${this.p}convs`, 0, 99, { rev: true })).map(String);
     const hits: StoredMessage[] = [];
     for (const waId of waIds) {
       for (const m of await this.messages(waId, 200)) {
