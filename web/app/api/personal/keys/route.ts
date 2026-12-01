@@ -20,13 +20,7 @@ export async function POST(req: Request) {
   try {
     const { token, key } = await createDeviceKey(a.base, { label: body.label ?? "", accounts, scope: body.scope === "read" ? "read" : "full" });
     const origin = new URL(req.url).origin;
-    return Response.json({
-      key,
-      token,
-      url: `${origin}/api/personal/mcp?key=${token}`,
-      // Cloud API (official number) connector: same key, different path.
-      campaignUrl: `${origin}/api/mcp?key=${token}`,
-    });
+    return Response.json({ key, token, url: `${origin}/api/personal/mcp?key=${token}` });
   } catch (e) {
     return err(e, 400);
   }

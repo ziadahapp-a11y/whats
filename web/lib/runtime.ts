@@ -11,9 +11,7 @@ import { cachePrefix, rawPrefix, scopeRaw } from "./wa/accounts";
 const g = globalThis as typeof globalThis & { __whatsMcpMemory?: MemoryKV; __whatsMcpRaw?: MemoryRawKV };
 
 function redis(cfg: Config, raw = false) {
-  // Fail fast: each store call stops after 8s and retries once, instead of the client's default of
-  // five exponential retries that kept a rate-limited store busy until Vercel killed the function.
-  return new Redis({ url: cfg.redisUrl, token: cfg.redisToken, automaticDeserialization: !raw, signal: () => AbortSignal.timeout(8_000), retry: { retries: 1, backoff: () => 250 } });
+  return new Redis({ url: cfg.redisUrl, token: cfg.redisToken, automaticDeserialization: !raw });
 }
 
 export function storeFor(cfg: Config, prefix = ""): Store {

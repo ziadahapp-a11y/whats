@@ -5,7 +5,7 @@ import { reportUrl } from "@/lib/version";
 import { call, errMsg, invalidate, phoneOf, useApi, useCopy, useSession, when, type Status } from "./shared";
 
 type Key = { id: string; label: string; accounts: string[] | "*"; scope: "read" | "full"; createdAt: number; lastUsed?: number };
-type Created = { token: string; url: string; campaignUrl?: string; label: string; accounts: string[] | "*"; scope: "read" | "full" };
+type Created = { token: string; url: string; label: string; accounts: string[] | "*"; scope: "read" | "full" };
 
 export function LinkPanel({ origin }: { origin: string }) {
   const { secret, status, reload } = useSession();
@@ -250,7 +250,7 @@ function Keys({ secret, status, origin }: { secret: string; status: Status; orig
     setError("");
     try {
       const accounts = picked.length === 0 || picked.length === status.accounts.length ? "*" : picked;
-      const d = await call<{ token: string; url: string; campaignUrl?: string }>(secret, "/api/personal/keys", { body: { label, accounts, scope: readOnly ? "read" : "full" } });
+      const d = await call<{ token: string; url: string }>(secret, "/api/personal/keys", { body: { label, accounts, scope: readOnly ? "read" : "full" } });
       setCreated({ ...d, label, accounts, scope: readOnly ? "read" : "full" });
       setLabel("");
       await load();
@@ -299,14 +299,8 @@ function Keys({ secret, status, origin }: { secret: string; status: Status; orig
           <p>
             <strong>مفتاح "{created.label}" جاهز.</strong> هذا الرابط يظهر مرة وحدة، انسخه الحين. كل من عنده الرابط يدخل على {names(created.accounts)} {created.scope === "read" ? "(قراءة فقط)" : ""}.
           </p>
-          <p className="label">الرابط الشخصي (واتساب جهازك، للتطبيقات اللي تطلب رابط فقط)</p>
+          <p className="label">الرابط (للتطبيقات اللي تطلب رابط فقط)</p>
           <div className="code"><pre dir="ltr">{created.url}</pre><button type="button" className="copy" onClick={() => copy(created.url, "url")}>{copied === "url" ? "تم النسخ" : "انسخ"}</button></div>
-          {created.campaignUrl && (
-            <>
-              <p className="label">رابط رقم التسويق (Cloud API، لموصل claude.ai "واتساب زيادة التسويق")</p>
-              <div className="code"><pre dir="ltr">{created.campaignUrl}</pre><button type="button" className="copy" onClick={() => copy(created.campaignUrl ?? "", "campaign")}>{copied === "campaign" ? "تم النسخ" : "انسخ"}</button></div>
-            </>
-          )}
           <p className="label">سطر أوامر Claude Code (أمر واحد)</p>
           <div className="code"><pre dir="ltr">{cliCmd}</pre><button type="button" className="copy" onClick={() => copy(cliCmd, "cc")}>{copied === "cc" ? "تم النسخ" : "انسخ"}</button></div>
           <p className="label">Cursor / VS Code / ملف الإعدادات</p>

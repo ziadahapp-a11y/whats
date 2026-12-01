@@ -9,7 +9,7 @@
 // A key travels as `Authorization: Bearer <key>` or as `?key=<key>` in the URL.
 
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import type { RawKV } from "./wa/auth";
+import { scanKeys, type RawKV } from "./wa/auth";
 
 export type Scope = "read" | "full";
 export type Principal = {
@@ -69,12 +69,15 @@ async function authenticateToken(token: string, cfg: { mcpSecret: string }, base
     if (extra.length >= 24 && safeEqual(token, extra)) return { kind: "extra", id: sha(extra).slice(0, 8), accounts: "*", scope: "full" };
   }
   if (!token.startsWith(TOKEN_PREFIX)) return null;
-  // A store failure must not look like a wrong key (401 makes clients ask for a new sign-in), so reads propagate.
-  const rec = await readKey(base, KEY_PREFIX + sha(token));
-  if (!rec) return null;
-  // Remember when it was last used, at most every ten minutes. Best effort: never fail a valid key over it.
-  if (!rec.lastUsed || Date.now() - rec.lastUsed > 600_000) await base.set(KEY_PREFIX + sha(token), JSON.stringify({ ...rec, lastUsed: Date.now() })).catch(() => {});
-  return { kind: "device", id: rec.id, label: rec.label, accounts: rec.accounts, scope: rec.scope };
+  try {
+    const rec = await readKey(base, KEY_PREFIX + sha(token));
+    if (!rec) return null;
+    // Remember when it was last used, at most every ten minutes.
+    if (!rec.lastUsed || Date.now() - rec.lastUsed > 600_000) await base.set(KEY_PREFIX + sha(token), JSON.stringify({ ...rec, lastUsed: Date.now() }));
+    return { kind: "device", id: rec.id, label: rec.label, accounts: rec.accounts, scope: rec.scope };
+  } catch {
+    return null;
+  }
 }
 
 async function readKey(base: RawKV, key: string): Promise<DeviceKey | null> {
@@ -103,13 +106,13 @@ export async function createDeviceKey(base: RawKV, input: { label: string; accou
 }
 
 export async function listDeviceKeys(base: RawKV): Promise<DeviceKey[]> {
-  const names = base.keys ? await base.keys(KEY_PREFIX + "*") : [];
+  const names = await scanKeys(base, KEY_PREFIX + "*");
   const rows = await Promise.all(names.map((n) => readKey(base, n)));
   return rows.filter((k): k is DeviceKey => !!k).sort((a, b) => a.createdAt - b.createdAt);
 }
 
 export async function revokeDeviceKey(base: RawKV, id: string): Promise<boolean> {
-  const names = base.keys ? await base.keys(KEY_PREFIX + "*") : [];
+  const names = await scanKeys(base, KEY_PREFIX + "*");
   for (const n of names) {
     const k = await readKey(base, n);
     if (k?.id === id) {
