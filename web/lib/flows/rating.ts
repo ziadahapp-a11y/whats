@@ -1,4 +1,4 @@
-// One automatic app-rating message per merchant on the official number: sent between 10 and 20 hours after the
+// One automatic app-rating message per merchant on the official number: sent between 12 and 20 hours after the
 // merchant's last message. It is skipped when anything is open in the last 20 hours (a complaint, a technical problem,
 // a handoff, a team member in the chat, a meeting still ahead). Only for a subscribed merchant whose exchange ended
 // with an answer from Zaid. The platform comes from the merchant's record; an unknown platform sends nothing.
@@ -11,7 +11,7 @@ import { isAppAuto } from "./links";
 
 export const ZID_LINK = "https://apps.zid.sa/application/1826";
 export const SALLA_LINK = "https://apps.salla.sa/ar/app/1099604538";
-export const RATING_AFTER = 10 * 3600;
+export const RATING_AFTER = 12 * 3600;
 const LATEST = 20 * 3600;
 /** How far back an open problem still blocks the rating message. */
 const OPEN_WINDOW = 20 * 3600;
