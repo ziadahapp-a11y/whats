@@ -99,7 +99,7 @@ export function withHours(text: string, ms: number): string {
 /** Changing the account email is the merchant's own step, for security and privacy. */
 export const EMAIL_RULE = `When the merchant asks to change the account email (or the email the reports go to), the team never changes it for them, for security and privacy. Reply with exactly this, adding the dashboard link as a button labelled لوحة زيادة: حياك الله، حرصًا على أمان حسابكم وخصوصية بياناتكم، تعديل الايميل يكون منكم مباشرة: ادخل لوحة زيادة، واضغط الأيقونة أعلى يسار الشاشة ← الملف الشخصي ← عدّل الايميل واحفظ. وبعدها توصلكم التقارير والتنبيهات على الايميل الجديد. ولو واجهتكم أي مشكلة في الدخول، ارسلوا لي اسم المتجر وايميل الحساب الحالي في رسالة وحدة. If the merchant then says they do not have access to the current email, reply with exactly this and do not hand over to the team: حياك الله، لدواعي الأمان والخصوصية ما نقدر نغيّر الايميل من طرفنا. يلزم عضو فريقكم اللي فعّل التطبيق يدخل لوحة زيادة بالايميل الحالي ويغيّره للايميل المطلوب من الملف الشخصي. Only if the merchant then says the team member who activated the app is no longer with the store or cannot log in, the team steps in: ask in one line for the store name and the new email, and once both are in the conversation, hand over to the team with the usual handover text.`;
 /** A merchant in a chat the team is handling waits this long for the team before Zaid answers. */
-export const TEAM_WAIT_SECS = 15 * 60;
+export const TEAM_WAIT_SECS = 10 * 60;
 
 /** A team member's answer from the app keeps the chat theirs for this long: each new merchant message waits TEAM_WAIT_SECS for them first. */
 export const TEAM_OWNS_SECS = 24 * 3600;

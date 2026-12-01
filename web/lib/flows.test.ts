@@ -1061,7 +1061,7 @@ test("team ownership: a team answer holds the chat for a day; broadcasts and the
   assert.equal(newerInbound(burst, "missing"), false);
 });
 
-test("official Zaid: one reply per burst, waits 15 minutes in a chat the team answered, and never sends foreign letters", async () => {
+test("official Zaid: one reply per burst, waits 10 minutes in a chat the team answered, and never sends foreign letters", async () => {
   const HOURS = NOW + 18 * 3600_000; // Tuesday 11:13 Riyadh, inside team hours
   const { UNSURE_LINE, STRICT_RULE } = await import("./flows/links");
   const official = (reply: string[]) => {
@@ -1084,7 +1084,7 @@ test("official Zaid: one reply per burst, waits 15 minutes in a chat the team an
     assert.equal(systems.length, 1);
     assert.ok(systems[0].includes(STRICT_RULE));
   }
-  // the team answered 31 minutes ago: the merchant's new message waits 15 minutes for the team, then Zaid answers
+  // the team answered 31 minutes ago: the merchant's new message waits 10 minutes for the team, then Zaid answers
   {
     const { catchUpUnanswered } = await import("./flows/engine");
     const { deps, store, sent, systems } = official(["رد زيد"]);
@@ -1097,8 +1097,8 @@ test("official Zaid: one reply per burst, waits 15 minutes in a chat the team an
     assert.equal(systems.length, 0);
     // the app's away message right after it is not an answer
     await store.saveMessage({ id: "aw", waId: CHAT, direction: "out", type: "text", text: "حياك الله، كيف اساعدك اليوم؟", timestamp: t - 29, source: "business_app" });
-    assert.equal((await catchUpUnanswered(deps, HOURS + 10 * 60_000)).length, 0); // still inside the 15 minutes
-    await catchUpUnanswered(deps, HOURS + 15 * 60_000);
+    assert.equal((await catchUpUnanswered(deps, HOURS + 9 * 60_000)).length, 0); // still inside the 10 minutes
+    await catchUpUnanswered(deps, HOURS + 10 * 60_000);
     assert.deepEqual(sent.map((x) => x.text), ["رد زيد"]);
   }
   // ... but if the team answers inside the 15 minutes, Zaid sends nothing
@@ -1277,7 +1277,7 @@ test("a [[MOVE]] marker moves the merchant's Zaid-booked meeting to a free time;
   assert.equal(moved.length, 1);
 });
 
-test("the team said it is checking and went quiet for 15 minutes: Zaid sends one holding line", async () => {
+test("the team said it is checking and went quiet for 10 minutes: Zaid sends one holding line", async () => {
   const { catchUpUnanswered } = await import("./flows/engine");
   const { HOLD_LINE, teamPromise } = await import("./flows/links");
   const ai: AiClient = async () => "لا يجب أن يرد";
@@ -1286,7 +1286,7 @@ test("the team said it is checking and went quiet for 15 minutes: Zaid sends one
   const t = Math.floor(NOW / 1000);
   await s.store.saveMessage(msg({ id: "p1", text: "الكود العشوائي انا استغربته مايظهر", timestamp: t - 60 }));
   await s.store.saveMessage({ id: "p2", waId: CHAT, direction: "out", type: "text", text: "بتاكد بخصوصه الحين", timestamp: t - 50, source: "business_app" });
-  assert.equal((await catchUpUnanswered(s.deps, NOW + 10 * 60_000)).length, 0); // still inside the 15 minutes
+  assert.equal((await catchUpUnanswered(s.deps, NOW + 9 * 60_000)).length, 0); // still inside the 10 minutes
   await catchUpUnanswered(s.deps, NOW + 16 * 60_000);
   await catchUpUnanswered(s.deps, NOW + 20 * 60_000);
   assert.deepEqual(s.sent.map((x) => x.text), [HOLD_LINE]);
