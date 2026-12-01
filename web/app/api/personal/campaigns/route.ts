@@ -1,5 +1,5 @@
 import { admin, err } from "@/lib/admin";
-import { advanceCampaign, campaignReport, createDryRun, listCampaigns, sendLog, sendLogXlsx, resumeCampaign, retryUndelivered, startCampaign, stopCampaign, templateShape, undeliveredRecipients, undeliveredXlsx, type MediaKind, type SendOptions } from "@/lib/campaign";
+import { advanceCampaign, campaignReport, createDryRun, listCampaigns, sendLog, sendLogXlsx, resumeCampaign, retryUndelivered, startCampaign, stopCampaign, switchTemplate, templateShape, undeliveredRecipients, undeliveredXlsx, type MediaKind, type SendOptions } from "@/lib/campaign";
 import { GraphError } from "@/lib/graph";
 import { loadUpload, saveUpload, storageProblem, submitTemplate } from "@/lib/marketing";
 import { normalizeSaudiMobile } from "@/lib/preflight";
@@ -141,6 +141,19 @@ export async function POST(req: Request) {
         // Builds a new dry run for everyone the campaign did not deliver to. Nothing is sent until it is started.
         const r = await retryUndelivered(deps, String(body.id ?? ""));
         return r ? Response.json(r) : fail("Campaign not found.", 404);
+      }
+      case "switch_template": {
+        // Same audience file, a different approved template. Only numbers that never got a message. Nothing is sent until it is started.
+        const t = body.template as { name?: unknown; language?: unknown } | undefined;
+        if (!t || typeof t.name !== "string" || typeof t.language !== "string") return fail("Pick an approved template.");
+        // Checked on the server, not only in the picker: approved by Meta and in the marketing category.
+        const info = await deps.graph.getTemplateInfo(t.name, t.language).catch(() => null);
+        if (!info) return fail("Template not found in this account.", 404);
+        if (info.status !== "APPROVED" || info.category !== "MARKETING") return fail(`Template "${t.name}" must be APPROVED and MARKETING (it is ${info.status}/${info.category}).`);
+        const r = await switchTemplate(deps, String(body.id ?? ""), { name: t.name, language: t.language });
+        if (!r) return fail("Campaign not found.", 404);
+        if ("error" in r) return fail(r.error, 409);
+        return Response.json(r);
       }
       case "control": {
         const id = String(body.id ?? "");

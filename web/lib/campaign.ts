@@ -401,7 +401,10 @@ export type DryRunResult = {
  * Runs before each dry run and each start. Returns how many numbers were newly saved.
  */
 // Meta codes that say something about the recipient's side: a hold of this many hours from the failed send.
-const HOLD_HOURS: Record<number, number> = { 131049: 12, 130472: 24 };
+// Approved classification (2026-12-01). Only 131050 is a permanent block. Temporary-looking and unclear codes hold the number for 24 hours.
+// Setup and data errors, rate limits and unknown codes block nothing: the failure is recorded, nothing else changes.
+const OPT_OUT_CODES = new Set([131050]);
+const HOLD_HOURS: Record<number, number> = { 131049: 24, 131026: 24, 131047: 24, 131048: 24, 130472: 24 };
 // 132001 is a template fault, not a recipient fault: nothing is recorded, so the retry after the template fix can reach the number.
 const TEMPLATE_FAULT = new Set([132001]);
 
@@ -421,13 +424,16 @@ async function suppressFailedSends(store: Store, now: number): Promise<number> {
   let saved = 0;
   for (const [phone, { code, at }] of failed) {
     if (already.has(phone) || TEMPLATE_FAULT.has(code)) continue;
+    if (OPT_OUT_CODES.has(code)) {
+      await store.recordOptOut(phone, `send failed (${code})`);
+      saved++;
+      continue;
+    }
     const hours = HOLD_HOURS[code];
     if (hours) {
       await store.holdRecipient(phone, `send failed (${code})`, at + hours * 3_600_000, now);
-    } else {
-      await store.recordOptOut(phone, `send failed${code ? ` (${code})` : ""}`);
+      saved++;
     }
-    saved++;
   }
   return saved;
 }
@@ -927,6 +933,45 @@ export async function retryUndelivered(deps: CampaignDeps, id: string): Promise<
     rows,
     send: u.campaign.send,
     retry: u.recipients.map((r) => r.phone),
+  });
+}
+
+/**
+ * Builds a new dry run for a different approved template, from the same audience file.
+ * Only recipients that never got a message are included: failed sends and numbers not sent yet.
+ * Numbers Meta accepted with the first template are left out, even if not yet delivered, so nobody gets two offers.
+ * Sends nothing; the usual checks and start apply.
+ */
+export async function switchTemplate(deps: CampaignDeps, id: string, template: { name: string; language: string }): Promise<DryRunResult | { error: string } | null> {
+  const u = await undeliveredRecipients(deps, id);
+  if (!u) return null;
+  const never = new Set(u.list.filter((x) => x.state === "failed" || x.state === "not_sent").map((x) => x.phone));
+  const recipients = u.recipients.filter((r) => never.has(r.phone));
+  if (!recipients.length) return { error: "No numbers left to send to with another template." };
+
+  // One open dry run per audience and template: a second click returns an error instead of a duplicate campaign.
+  const wanted = recipients.map((r) => r.phone).sort().join(",");
+  for (const other of (await deps.store.mkGet<string[]>("camp:ids")) ?? []) {
+    const c = await load(deps.store, other);
+    if (!c || c.status !== "dry_run" || c.template.name !== template.name || c.template.language !== template.language) continue;
+    const phones = ((await deps.store.mkGet<CampaignRecipient[]>(key(other, ":r"))) ?? []).map((r) => r.phone).sort().join(",");
+    if (phones === wanted) return { error: `A dry run for this template and audience already exists (${other}). Start it or cancel it first.` };
+  }
+  const rows: DryRunRow[] = recipients.map((r) => ({
+    phone: r.phone,
+    params: r.params,
+    headerParam: r.headerParam,
+    buttonParam: r.buttonParam,
+    couponParam: r.couponParam,
+    sourceRow: r.sourceRow,
+    consentSource: r.consentSource,
+    consentAt: r.consentAt,
+  }));
+  return createDryRun(deps, {
+    template,
+    rows,
+    send: u.campaign.send,
+    retry: recipients.map((r) => r.phone),
   });
 }
 

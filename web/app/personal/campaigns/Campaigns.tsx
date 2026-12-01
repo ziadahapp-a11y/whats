@@ -96,6 +96,7 @@ function App({ secret }: { secret: string }) {
   const [busy, setBusy] = useState("");
   const [upload, setUpload] = useState<Upload | null>(null);
   const [tplKey, setTplKey] = useState("");
+  const [switchKey, setSwitchKey] = useState("");
   const [dry, setDry] = useState<DryRun | null>(null);
   const [active, setActive] = useState<View | null>(null);
   const [report, setReport] = useState<Report | null>(null);
@@ -270,6 +271,19 @@ function App({ secret }: { secret: string }) {
     );
   }
 
+  async function switchTemplateFor(id: string) {
+    const t = usable.find((x) => `${x.name}|${x.language}` === switchKey);
+    if (!t) return;
+    await run(
+      "switch",
+      async () => {
+        const r = await post<DryRun>({ op: "switch_template", id, template: { name: t.name, language: t.language } });
+        setDry(r);
+      },
+      "جهزنا حملة بالقالب الجديد لنفس الملف، بدون الأرقام اللي وصلها القالب الأول. راجعها واضغط ابدأ عند الحاجة.",
+    );
+  }
+
   const vars = new Set([...draft.body.matchAll(/\{\{(\d+)\}\}/g)].map((m) => m[1])).size;
   function buildDraft() {
     return {
@@ -374,6 +388,14 @@ function App({ secret }: { secret: string }) {
           <div className="actions" style={{ marginTop: 8 }}>
             <button className="btn ghost" disabled={busy === "csv"} onClick={() => void downloadUndelivered(report.id)}>تحميل غير الواصلين (Excel)</button>
             <button className="btn solid" disabled={busy === "retry"} onClick={() => void retryUndelivered(report.id)}>حملة لغير الواصلين</button>
+          </div>
+          <div className="actions" style={{ marginTop: 8 }}>
+            <label htmlFor={`switch-tpl-${report.id}`}>قالب ثاني لنفس الملف (للأرقام اللي ما انرسلت لها أو فشلت فقط)</label>
+            <select id={`switch-tpl-${report.id}`} value={switchKey} onChange={(e) => setSwitchKey(e.target.value)}>
+              <option value="">اختر قالباً معتمداً</option>
+              {usable.map((t) => <option key={`${t.name}|${t.language}`} value={`${t.name}|${t.language}`}>{t.name} ({t.language})</option>)}
+            </select>
+            <button className="btn solid" disabled={busy === "switch" || !switchKey} onClick={() => void switchTemplateFor(report.id)}>حملة بالقالب الجديد</button>
           </div>
           <p className="hint">تحديثات التسليم من Meta تتأخر؛ الأرقام تزيد بعد آخر رسالة.</p>
         </section>

@@ -423,7 +423,8 @@ test("undelivered = failed, accepted but not delivered; delivered ones drop out;
 test("a failed send is opted out for every later campaign, and the Excel export keeps phone numbers as text", async () => {
   const t = setup({ tier: "TIER_1K" });
   const id = await started(t, 3);
-  t.g.failFor.set(phone(2), 131026);
+  // 131050 is the only code that is a permanent opt-out under the approved policy (2026-12-01).
+  t.g.failFor.set(phone(2), 131050);
   for (let i = 0; i < 20; i++) {
     const v = await advanceCampaign(t.deps, id, fast);
     if (v.status === "completed") break;
@@ -447,7 +448,7 @@ test("a failed send is opted out for every later campaign, and the Excel export 
 });
 
 // 131026 opt-outs are covered by the tests above: the breaker halts this run on 131049, so no later number is reached here.
-test("131049 holds the number for 12 hours; 132001 records nothing", async () => {
+test("131049 holds the number for 24 hours; 132001 records nothing", async () => {
   const t = setup({ tier: "TIER_1K" });
   const id = await started(t, 4);
   t.g.failFor.set(phone(2), 131049);
@@ -463,8 +464,8 @@ test("131049 holds the number for 12 hours; 132001 records nothing", async () =>
   assert.equal((await t.store.optedOut([template])).has(template), false, "132001 is not an opt-out");
   assert.equal((await t.store.heldPhones([held], t.clock.t)).has(held), true, "131049 is held");
   assert.equal((await t.store.heldPhones([template], t.clock.t)).has(template), false, "132001 is not held");
-  t.clock.t += 13 * 3600_000;
-  assert.equal((await t.store.heldPhones([held], t.clock.t)).has(held), false, "the hold ends after 12 hours");
+  t.clock.t += 25 * 3600_000;
+  assert.equal((await t.store.heldPhones([held], t.clock.t)).has(held), false, "the hold ends after 24 hours");
 
   // The hold blocks the dry run; the 132001 number is not blocked by the failure.
   assert.ok(dry.blocked.some((b) => b.phone === held && b.reason === "cooldown"), "held number is blocked");
