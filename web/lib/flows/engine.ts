@@ -12,7 +12,7 @@ import type { Attachment, Loaded } from "../files";
 import { extractFile } from "../kb/extract";
 import { MAX_WAITS, deleteWait, listWaits, pushLog, readQueue, saveDraft, saveWait, writeQueue } from "./storage";
 import { successors } from "./graph";
-import { answeredAfter, offHours, answersTeam, HOLD_LINE, teamPromise, CLOSING_RULE, DIRECT_RULE, dropOffer, EMAIL_RULE, FOREIGN_SCRIPT, GROUP_RULE, isAppAuto, lastTeamAt, LINK_RULE, MEETING_OWN_RULE, meetingTalk, newerInbound, PLANS_RULE, teamOpener, WHATS_NEW_RULE, BILLING_RULE, priceRule, logicRule, STRICT_RULE, TICKET_RULE, TEAM_ACTIVE_SECS, TEAM_OWNS_SECS, TEAM_WAIT_SECS, teamRepliedAt, UNSURE_LINE, UNSURE_RULE, withHours } from "./links";
+import { answeredAfter, offHours, answersTeam, HOLD_LINE, teamPromise, CLOSING_RULE, DIRECT_RULE, dropOffer, EMAIL_RULE, FOREIGN_SCRIPT, GROUP_RULE, isAppAuto, lastTeamAt, LINK_RULE, MEETING_OWN_RULE, meetingTalk, newerInbound, PLANS_RULE, teamOpener, WHATS_NEW_RULE, BILLING_RULE, priceRule, logicRule, STRICT_RULE, TICKET_RULE, TEAM_ACTIVE_SECS, TEAM_OWNS_SECS, TEAM_WAIT_SECS, TEAM_UNCLEAR_SECS, teamRepliedAt, UNSURE_LINE, UNSURE_RULE, withHours } from "./links";
 import type { Meetings } from "./meetings";
 import type { Action, Cond, Flow, Graph, LogEntry, LogStep } from "./types";
 
@@ -287,7 +287,7 @@ async function teamHold(d: EngineDeps, x: Ctx): Promise<"answer" | "wait" | "ski
   // a merchant answering a team member's own message (an outreach, a question, a campaign) waits for that team member first
   // a follow-up the team opened the chat with is Zaid's to continue; only a conversation a team member is holding waits
   if (answersTeam(recent, m.id)) return teamOpener(recent, m.id) ? "answer" : "wait";
-  return (replied && nowS - replied < TEAM_OWNS_SECS) || nowS - wrote < TEAM_WAIT_SECS ? "wait" : "answer";
+  return (replied && nowS - replied < TEAM_OWNS_SECS) || nowS - wrote < TEAM_UNCLEAR_SECS ? "wait" : "answer";
 }
 
 async function runAi(a: Extract<Action, { type: "ai" | "ai_reply" }>, x: Ctx, d: EngineDeps): Promise<string> {
