@@ -11,7 +11,11 @@ import { isAppAuto } from "./links";
 
 export const ZID_LINK = "https://apps.zid.sa/application/1826";
 export const SALLA_LINK = "https://apps.salla.sa/ar/app/1099604538";
+/** The rating waits this long after the merchant's last message, unless the chat clearly ended (see CLOSED). */
 export const RATING_AFTER = 12 * 3600;
+/** Earliest the rating can go when the merchant clearly closed the chat (a thank-you or a short closing). */
+export const CLOSED_AFTER = 10 * 60;
+const CLOSED = /^(شكرا|شكراً|شكرا لك|شكراً لك|مشكور|مشكورين|تسلم|تسلمون|يعطيك العافية|الله يعطيك العافية|ممتاز شكرا|تمام شكرا|تمام شكراً|تم شكرا|ok|okay|thanks|thank you)[\s!.،,؟?]*$/i;
 const LATEST = 20 * 3600;
 /** How far back an open problem still blocks the rating message. */
 const OPEN_WINDOW = 20 * 3600;
@@ -44,7 +48,7 @@ export async function sendRatings(
   const convs = d.convs ?? (await d.store.conversations(scan, undefined, now));
   const due = convs.filter((c) => {
     const age = c.lastInboundAt ? now - c.lastInboundAt : -1;
-    return age >= RATING_AFTER && age < LATEST && c.last?.direction === "out" && c.last.source !== "business_app";
+    return age >= CLOSED_AFTER && age < LATEST && c.last?.direction === "out" && c.last.source !== "business_app";
   });
   if (!due.length) return [];
   const out = await d.store.optedOut(due.map((c) => c.waId));
@@ -54,6 +58,10 @@ export async function sendRatings(
     const last = (c.last?.text ?? "").trim();
     if (!last || OPEN.test(last) || /[؟?]$/.test(last)) continue;
     const msgs = await d.store.messages(c.waId, 40);
+    // before the 12-hour mark the rating only goes when the merchant clearly closed the chat
+    const lastIn = msgs.filter((m) => m.direction === "in" && m.type !== "reaction").slice(-1)[0];
+    const age = c.lastInboundAt ? now - c.lastInboundAt : 0;
+    if (age < RATING_AFTER && !CLOSED.test((lastIn?.text ?? "").trim())) continue;
     if (msgs.some((m) => m.direction === "out" && m.source === "business_app" && !isAppAuto(m) && now - m.timestamp < OPEN_WINDOW)) continue;
     // a problem the merchant raised in the last 20 hours that is not settled yet
     const recent = msgs.filter((m) => m.direction === "in" && m.type !== "reaction" && now - m.timestamp < OPEN_WINDOW).map((m) => m.text ?? m.caption ?? "");
