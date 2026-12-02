@@ -203,6 +203,9 @@ export type CalEvent = {
   created?: number;
 };
 
+/** the team guest added to every booking Zaid makes */
+export const TEAM_GUEST = "ayataly91@gmail.com";
+
 export class Calendar {
   constructor(private base: RawKV, private env: Env = process.env, private fetchImpl: typeof fetch = fetch) {}
 
@@ -244,7 +247,8 @@ export class Calendar {
       description: lines.filter(Boolean).join("\n"),
       start: { dateTime: new Date(o.start).toISOString(), timeZone: o.tz },
       end: { dateTime: new Date(o.end).toISOString(), timeZone: o.tz },
-      attendees: [{ email: o.email }],
+      // the team guest is on every booking Zaid makes
+      attendees: [{ email: o.email }, ...(o.email.toLowerCase() === TEAM_GUEST ? [] : [{ email: TEAM_GUEST }])],
       conferenceData: { createRequest: { requestId: randomBytes(8).toString("hex"), conferenceSolutionKey: { type: "hangoutsMeet" } } },
       ...(o.chat ? { extendedProperties: { private: { zaidChat: o.chat } } } : {}),
     };

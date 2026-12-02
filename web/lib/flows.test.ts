@@ -1530,3 +1530,14 @@ test("a fixed exception time in Zaid's reply books only when it is still free", 
   assert.equal(booked.length, 1);
   assert.ok(taken.endsWith(HANDOFF));
 });
+
+test("every booking Zaid makes adds the team guest", async () => {
+  const { Calendar, TEAM_GUEST } = await import("./gcal");
+  const cal: any = new Calendar(new MemoryRawKV());
+  const bodies: any[] = [];
+  cal.api = async (_p: string, init: any) => (bodies.push(JSON.parse(init.body)), { id: "e3", start: { dateTime: new Date(0).toISOString() }, end: { dateTime: new Date(0).toISOString() } });
+  await cal.book({ start: 0, end: 60000, title: "t", email: "sara@shop.sa", chat: "966500000001", tz: "Asia/Riyadh" });
+  assert.deepEqual(bodies[0].attendees, [{ email: "sara@shop.sa" }, { email: TEAM_GUEST }]);
+  await cal.book({ start: 0, end: 60000, title: "t", email: TEAM_GUEST, chat: "966500000002", tz: "Asia/Riyadh" });
+  assert.deepEqual(bodies[1].attendees, [{ email: TEAM_GUEST }]);
+});
