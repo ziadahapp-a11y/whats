@@ -1507,3 +1507,26 @@ test("meetings are never offered for today, and at least 12 hours ahead whatever
   assert.ok(slots.every((x) => !x.startsWith("2026-11-26")));
   assert.ok(slots.includes("2026-11-30T14:30")); // Monday
 });
+
+test("a fixed exception time in Zaid's reply books only when it is still free", async () => {
+  const { meetings, HANDOFF, exceptionIso } = await import("./flows/meetings");
+  const base = new MemoryRawKV();
+  await base.set("meta:gcal:token", JSON.stringify({ refresh: "r", email: "team@ziadah.app" }));
+  await base.set("meta:gcal:settings", JSON.stringify({ noticeHours: 2 }));
+  const now = Date.UTC(2026, 9, 28, 5, 30);
+  const booked: any[] = [];
+  let busy: any[] = [];
+  const cal: any = { busy: async () => busy, book: async (o: any) => (booked.push(o), { id: "e2", start: o.start, end: o.end }) };
+  const m = meetings(base, undefined, () => now, cal);
+  const ex = /(\d{1,2})\s+(أكتوبر)[،,]?\s*(\d{1,2}):(\d{2})\s*(مساءً)/.exec("الخميس 29 أكتوبر، 2:30 مساءً")!;
+  assert.equal(exceptionIso(ex, 2026), "2026-10-29T14:30");
+  const out = await m.apply("تم تثبيت الوقت، الخميس 29 أكتوبر، 2:30 مساءً. أرسل لي الإيميل sara@shop.sa", "966500000011", "Sara");
+  assert.equal(booked.length, 1);
+  assert.equal(booked[0].start, Date.UTC(2026, 9, 29, 11, 30));
+  assert.ok(out.startsWith("تم حجز موعدنا"));
+  // the same time, now taken by another meeting: nothing books and the team takes over
+  busy = [{ start: Date.UTC(2026, 9, 29, 11, 30), end: Date.UTC(2026, 9, 29, 12, 30) }];
+  const taken = await m.apply("الخميس 29 أكتوبر، 2:30 مساءً sara@shop.sa", "966500000012", "Sara");
+  assert.equal(booked.length, 1);
+  assert.ok(taken.endsWith(HANDOFF));
+});

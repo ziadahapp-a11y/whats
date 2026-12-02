@@ -11,6 +11,22 @@ export const HANDOFF = "جاري تحويلك للفريق المختص\n\nان 
 const MARKER = /\[\[\s*BOOK\s+(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})\s+([^\s\]]+)(?:\s+([^\s\]]+))?\s*\]\]/i;
 const MOVE = /\[\[\s*MOVE\s+(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})\s*\]\]/i;
 const EMAIL = /^[^\s@<>()]+@[^\s@<>()]+\.[a-z]{2,}$/i;
+// fixed exception format Zaid writes after a team-approved time outside the offer: "الاثنين 7 ديسمبر، 4:00 مساءً"
+const EXCEPTION = /(\d{1,2})\s+(يناير|فبراير|مارس|أبريل|ابريل|مايو|يونيو|يوليو|أغسطس|اغسطس|سبتمبر|أكتوبر|اكتوبر|نوفمبر|ديسمبر)[،,]?\s*(\d{1,2}):(\d{2})\s*(صباحًا|صباحاً|صباحا|مساءً|مساءاً|مساءا)/;
+const MONTHS = ["يناير", "فبراير", "مارس", "أبريل|ابريل", "مايو", "يونيو", "يوليو", "أغسطس|اغسطس", "سبتمبر", "أكتوبر|اكتوبر", "نوفمبر", "ديسمبر"];
+
+/** the local time string (YYYY-MM-DDTHH:MM) of a fixed exception in the given year, or undefined */
+export function exceptionIso(m: RegExpExecArray, year: number): string | undefined {
+  const month = MONTHS.findIndex((names) => names.split("|").includes(m[2]));
+  if (month < 0) return undefined;
+  let h = Number(m[3]);
+  if (h > 12 || Number(m[4]) > 59) return undefined;
+  const pm = m[5].startsWith("مس");
+  if (pm && h < 12) h += 12;
+  if (!pm && h === 12) h = 0;
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${year}-${p(month + 1)}-${p(Number(m[1]))}T${p(h)}:${m[4]}`;
+}
 /** the booking marker's email when the merchant's own email is on file for their number */
 const ON_FILE = "on-file";
 
@@ -117,17 +133,31 @@ ${list}`;
         }
       }
       const m = MARKER.exec(reply);
-      if (!m) return reply;
-      const text = reply.replace(MARKER, "").trim();
-      let [, when, email, link] = m;
+      const ex = m ? null : EXCEPTION.exec(reply);
+      if (!m && !ex) return reply;
       try {
         const recs = await findMerchant(base, chat).catch(() => []);
-        if (email.toLowerCase() === ON_FILE) email = recs.flatMap((r) => r.emails ?? [])[0] ?? "";
-        if (!EMAIL.test(email)) throw new Error(`bad email ${email}`);
         const s = await getSettings(base);
+        const frees = await free(cal, s, now());
+        let when: string | undefined;
+        let email: string;
+        let link: string | undefined;
+        if (m) {
+          [, when] = m;
+          email = m[2];
+          link = m[3];
+          if (email.toLowerCase() === ON_FILE) email = recs.flatMap((r) => r.emails ?? [])[0] ?? "";
+        } else {
+          // a fixed exception time (approved by the team, outside the offer): it only books if it is still free
+          const yr = new Date(now()).getFullYear();
+          const cands = [yr, yr + 1].map((y) => exceptionIso(ex!, y));
+          when = cands.find((c) => frees.some((t) => localIso(t, s.tz) === c));
+          email = reply.match(EMAILS)?.[0] ?? recs.flatMap((r) => r.emails ?? [])[0] ?? "";
+        }
+        if (!EMAIL.test(email)) throw new Error(`bad email ${email}`);
         const had = await booked(s, chat, name, email);
         if (had) return `موعدنا محجوز لك من قبل ${slotLabel(had.start, s.tz)} بإذن الله${had.meet ? meetLine(had) : "، والفريق بيرسل لك رابط الاجتماع قبل الموعد"}`;
-        const slot = (await free(cal, s, now())).find((t) => localIso(t, s.tz) === when);
+        const slot = frees.find((t) => localIso(t, s.tz) === when);
         if (slot === undefined) throw new Error(`${when} is not free any more`);
         const site = siteUrl(link) ?? (store ? await storeLinkIn(store, chat) : undefined);
         const storeName = await findMerchant(base, chat).then((l) => l[0]?.store).catch(() => undefined);
