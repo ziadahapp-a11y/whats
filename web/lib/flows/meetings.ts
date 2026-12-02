@@ -2,9 +2,10 @@
 // merchant picks (marker [[BOOK <local time> <email> <store link>]] in its reply), and reminds them on the day.
 
 import type { RawKV } from "../wa/auth";
-import type { Store } from "../store";
+import type { Conversation, Store } from "../store";
 import type { Channel } from "./engine";
 import { findMerchant } from "../merchants";
+import { isAppAuto } from "./links";
 import { Calendar, connection, type CalEvent, freeSlots, getSettings, localIso, slotLabel, spread, timeLabel, type Settings } from "../gcal";
 
 export const HANDOFF = "جاري تحويلك للفريق المختص\n\nان لم تتلقى رد خلال 24 ساعة، فضلاً عاود الإرسال فذلك بسبب كثرة الرسائل أو اجازة الأسبوع";
@@ -306,6 +307,36 @@ export async function sendMeetingReminders(d: Deps, now = Date.now(), cal = new 
     }
     if (due && (await d.state.set(`mr:${ev.id}`, "1", { ex: 3 * 86400, nx: true }))) {
       await send(chat, `حياك الله للتذكير\nموعدنا اليوم بإذن الله الساعة ${timeLabel(ev.start, s.tz)}${meetLine(ev)}`);
+    }
+  }
+  return sent;
+}
+
+/**
+ * Books a fixed exception time the team wrote to a merchant from the WhatsApp Business app (outbound, last two hours),
+ * then sends the booking message to the merchant. Needs the exception format and an email in the team's message;
+ * a time that is taken or unclear books nothing and sends nothing. Each message is handled once.
+ */
+export async function bookTeamExceptions(d: { base: RawKV; store: Store; state: RawKV; channel: Channel }, convs: Conversation[], now = Date.now()): Promise<string[]> {
+  const m = meetings(d.base, d.store, () => now);
+  const sent: string[] = [];
+  const sec = Math.floor(now / 1000);
+  for (const c of convs) {
+    for (const msg of await d.store.messages(c.waId, 20).catch(() => [])) {
+      if (msg.direction !== "out" || msg.source !== "business_app" || isAppAuto(msg)) continue;
+      if (sec - msg.timestamp > 2 * 3600) continue;
+      const text = msg.text ?? "";
+      if (!EXCEPTION.test(text) || !/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/.test(text)) continue;
+      if (!(await d.state.set(`exc:${msg.id}`, "1", { ex: 7 * 86400, nx: true }))) continue;
+      const reply = await m.apply(text, c.waId, c.name).catch(() => HANDOFF);
+      // nothing booked (no fixed time, taken, or unclear): the team keeps the chat
+      if (reply === text || reply === HANDOFF || reply.endsWith(HANDOFF)) continue;
+      try {
+        await d.channel.sendText(c.waId, reply);
+        sent.push(c.waId);
+      } catch (e) {
+        console.error("exception booking message failed", c.waId, e);
+      }
     }
   }
   return sent;

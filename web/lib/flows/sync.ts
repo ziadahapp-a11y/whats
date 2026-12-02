@@ -17,7 +17,7 @@ import { ctaPayload, linkButton, plainLinks, ticketImage } from "./links";
 import { sendFollowups } from "./followup";
 import { sendRatings } from "./rating";
 import { findMerchant, merchantContext } from "../merchants";
-import { meetings, sendMeetingReminders } from "./meetings";
+import { bookTeamExceptions, meetings, sendMeetingReminders } from "./meetings";
 import type { StoredMessage } from "../store";
 
 /** how often the official number re-reads all chats for catch-ups, follow-ups and meeting reminders */
@@ -124,6 +124,8 @@ export async function runOfficialFlows(fresh: StoredMessage[], io: OfficialIO) {
   // one read of the chats, shared by the catch-up and the follow-ups
   const convs = await io.store.conversations(200).catch((e) => (console.error("chat list failed", e), undefined));
   if (!convs) return logs;
+  // a fixed exception time the team wrote from the Business app gets booked and confirmed to the merchant
+  await bookTeamExceptions({ base: io.base, store: io.store, state: io.state, channel }, convs).catch((e) => console.error("team exceptions failed", e));
   // a merchant whose last message got no answer gets one more look while the window is open
   logs.push(...(await catchUpUnanswered(deps, Date.now(), { convs }).catch((e) => (console.error("catch-up failed", e), []))));
   // the rating message goes first; a chat that got it is not also nudged with a follow-up
