@@ -74,7 +74,7 @@ ${times.map((t) => `- ${slotLabel(t, s.tz)} [${localIso(t, s.tz)}]`).join("\n")}
       const rec = chat ? await findMerchant(base, chat).catch(() => []) : [];
       const example = offer[0] ? localIso(offer[0], s.tz) : "2026-11-02T10:30";
       // the first reply offers the times; email and store link are asked only after the merchant picks one and only if no record has them
-      const style = `- Write professionally and warmly in their dialect. Never say you have no time or no slot; say which times are available. In the first reply offer the nearest listed times only, and do not ask for an email or store link yet. Ask for the email only after the merchant has picked a time and it is not on file.`;
+      const style = `- Write professionally and warmly in their dialect. Never say you have no time or no slot; say which times are available. In the first reply offer the nearest listed times only, and end it with this button exactly: {{رابط الاجتماع|https://calendar.app.google/DNAzvmYwynntNUgNA}}. Do not ask for an email or store link yet. Ask for the email only after the merchant has picked a time and it is not on file.`;
       const contact = rec.some((m) => m.emails?.length)
         ? `- This merchant's email and store are already on file for their number. Never ask for the email, the store link or the store name. When the merchant has clearly chosen one of these times, write a short confirmation and end the reply with exactly [[BOOK <time in brackets> ${ON_FILE}]], for example [[BOOK ${example} ${ON_FILE}]]. If the merchant gives a different email, use it instead: [[BOOK <time in brackets> <email>]]. The system books it and adds the meeting link.`
         : rec.length
