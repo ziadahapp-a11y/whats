@@ -82,8 +82,19 @@ try {
   await mcp("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "e2e", version: "1" } });
   const tools = (await mcp("tools/list", {})).data.result.tools.map((t) => t.name).sort();
   console.log("tools:", tools.join(", "));
-  assert.equal(tools.length, 24);
-  for (const t of ["create_template", "campaign_dry_run", "campaign_start", "campaign_advance", "campaign_control", "campaign_report", "manage_opt_out", "list_opt_outs"]) assert.ok(tools.includes(t), t);
+  const CLOUD_TOOLS = ["get_media", "get_number_status", "list_conversations", "list_messages", "list_templates", "mark_read", "search_messages", "send_buttons", "send_media", "send_reaction", "send_template", "send_text"];
+  const MARKETING_TOOLS = ["create_template", "campaign_dry_run", "campaign_start", "campaign_advance", "campaign_control", "campaign_report", "manage_opt_out", "list_opt_outs"];
+  // The 12 Cloud API tools are always there. Today the official route does not register the marketing tools
+  // (lib/marketing-tools.ts), so it serves exactly these 12; lib/marketing-tools.test.ts runs the marketing
+  // checks below against the tools directly. If the route ever registers them, they run here too.
+  const hasMarketing = MARKETING_TOOLS.some((t) => tools.includes(t));
+  for (const t of CLOUD_TOOLS) assert.ok(tools.includes(t), t);
+  if (hasMarketing) {
+    assert.equal(tools.length, 24);
+    for (const t of MARKETING_TOOLS) assert.ok(tools.includes(t), t);
+  } else {
+    assert.deepEqual(tools, CLOUD_TOOLS);
+  }
 
   const convs = await mcp("tools/call", { name: "list_conversations", arguments: {} });
   const convText = convs.data.result.content[0].text;
@@ -98,29 +109,31 @@ try {
   const search = await mcp("tools/call", { name: "search_messages", arguments: { query: "friday" } });
   assert.ok(search.data.result.content[0].text.includes("wamid.e2e"));
 
-  // Marketing: a customer's "stop" through the signed webhook opts them out; a campaign cannot pass its checks without Meta.
-  const call = async (name, args) => (await mcp("tools/call", { name, arguments: args })).data.result;
-  assert.equal((await call("list_opt_outs", {})).content[0].text.includes('"total": 0'), true);
-  const stopBody = JSON.stringify({
-    object: "whatsapp_business_account",
-    entry: [{ changes: [{ field: "messages", value: { metadata: { phone_number_id: "PN1" }, messages: [{ from: "966500000009", id: "wamid.e2e.stop", timestamp: String(ts + 5), type: "text", text: { body: "إيقاف" } }] } }] }],
-  });
-  r = await fetch(`${base}/api/webhook`, { method: "POST", body: stopBody, headers: { "X-Hub-Signature-256": "sha256=" + createHmac("sha256", env.META_APP_SECRET).update(stopBody).digest("hex") } });
-  assert.equal(r.status, 200);
-  const outs = JSON.parse((await call("list_opt_outs", {})).content[0].text);
-  assert.equal(outs.total, 1);
-  assert.equal(outs.optOuts[0].phone, "96650****009");
-  assert.ok(!JSON.stringify(outs).includes("966500000009"), "numbers are masked");
+  if (hasMarketing) {
+    // Marketing: a customer's "stop" through the signed webhook opts them out; a campaign cannot pass its checks without Meta.
+    const call = async (name, args) => (await mcp("tools/call", { name, arguments: args })).data.result;
+    assert.equal((await call("list_opt_outs", {})).content[0].text.includes('"total": 0'), true);
+    const stopBody = JSON.stringify({
+      object: "whatsapp_business_account",
+      entry: [{ changes: [{ field: "messages", value: { metadata: { phone_number_id: "PN1" }, messages: [{ from: "966500000009", id: "wamid.e2e.stop", timestamp: String(ts + 5), type: "text", text: { body: "إيقاف" } }] } }] }],
+    });
+    r = await fetch(`${base}/api/webhook`, { method: "POST", body: stopBody, headers: { "X-Hub-Signature-256": "sha256=" + createHmac("sha256", env.META_APP_SECRET).update(stopBody).digest("hex") } });
+    assert.equal(r.status, 200);
+    const outs = JSON.parse((await call("list_opt_outs", {})).content[0].text);
+    assert.equal(outs.total, 1);
+    assert.equal(outs.optOuts[0].phone, "96650****009");
+    assert.ok(!JSON.stringify(outs).includes("966500000009"), "numbers are masked");
 
-  const dry = await call("campaign_dry_run", { template_name: "summer_offer", language: "ar", rows: [{ phone: "0500000001", consent_date: "2026-09-01", params: ["أحمد"] }] });
-  const dryOut = JSON.parse(dry.content[0].text);
-  assert.equal(dryOut.ok, false, "without Meta the number and template cannot be verified");
-  assert.equal(dryOut.campaignId, undefined);
-  assert.equal((await call("campaign_dry_run", { template_name: "x" })).isError, true, "needs an upload or rows");
-  const badStart = await call("campaign_start", { campaign_id: "nope", confirm_token: "nope" });
-  assert.equal(badStart.isError, true);
-  const tpl = await call("create_template", { name: "x", body: "{{1}} hello", body_examples: ["a"] });
-  assert.equal(tpl.isError, true, "a draft with errors is refused before anything is sent");
+    const dry = await call("campaign_dry_run", { template_name: "summer_offer", language: "ar", rows: [{ phone: "0500000001", consent_date: "2026-09-01", params: ["أحمد"] }] });
+    const dryOut = JSON.parse(dry.content[0].text);
+    assert.equal(dryOut.ok, false, "without Meta the number and template cannot be verified");
+    assert.equal(dryOut.campaignId, undefined);
+    assert.equal((await call("campaign_dry_run", { template_name: "x" })).isError, true, "needs an upload or rows");
+    const badStart = await call("campaign_start", { campaign_id: "nope", confirm_token: "nope" });
+    assert.equal(badStart.isError, true);
+    const tpl = await call("create_template", { name: "x", body: "{{1}} hello", body_examples: ["a"] });
+    assert.equal(tpl.isError, true, "a draft with errors is refused before anything is sent");
+  }
 
   // The dashboard's campaigns API: master key only, uploads parse, nothing starts without a dry run.
   const camp = (init = {}) => fetch(`${base}/api/personal/campaigns`, { ...init, headers: { ...(init.headers ?? {}), Authorization: `Bearer ${env.MCP_SECRET}` } });
