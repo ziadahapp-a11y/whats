@@ -73,16 +73,19 @@ ${times.map((t) => `- ${slotLabel(t, s.tz)} [${localIso(t, s.tz)}]`).join("\n")}
       // the number's own record in the CRM sheet already holds the merchant's contact data: ask only for what it lacks
       const rec = chat ? await findMerchant(base, chat).catch(() => []) : [];
       const example = offer[0] ? localIso(offer[0], s.tz) : "2026-11-02T10:30";
+      // the first reply offers the times; email and store link are asked only after the merchant picks one and only if no record has them
+      const style = `- Write professionally and warmly in their dialect. Never say you have no time or no slot; say which times are available. In the first reply offer the nearest listed times only, and do not ask for an email or store link yet. Ask for the email only after the merchant has picked a time and it is not on file.`;
       const contact = rec.some((m) => m.emails?.length)
         ? `- This merchant's email and store are already on file for their number. Never ask for the email, the store link or the store name. When the merchant has clearly chosen one of these times, write a short confirmation and end the reply with exactly [[BOOK <time in brackets> ${ON_FILE}]], for example [[BOOK ${example} ${ON_FILE}]]. If the merchant gives a different email, use it instead: [[BOOK <time in brackets> <email>]]. The system books it and adds the meeting link.`
         : rec.length
           ? `- This merchant's store is already on file for their number, so never ask for the store link or name. To send the calendar invite you need their email: ask for it if it is not in the conversation. Only when the merchant has clearly chosen one of these times and given an email, write a short confirmation and end the reply with exactly [[BOOK <time in brackets> <email>]], for example [[BOOK ${example} name@example.com]]. The system books it and adds the meeting link.`
-          : `- This number has no record on file. To send the calendar invite you need the merchant's email, and the team needs their store link; ask for whichever is not in the conversation, both in one message, once only.
+          : `- This number has no record on file. To send the calendar invite you need the merchant's email, and the team needs their store link; after they pick a time, ask for whichever is not in the conversation, both in one message, once only.
 - Only when the merchant has clearly chosen one of these times and given an email, write a short confirmation and end the reply with exactly [[BOOK <time in brackets> <email> <store link>]], for example [[BOOK ${example} name@example.com https://shop.example.com]]. Leave the store link out only if the merchant has none or does not want to share it; never invent one. The system books it and adds the meeting link.`;
       const list = offer.length ? offer.map((t) => `- ${slotLabel(t, s.tz)} [${localIso(t, s.tz)}]`).join("\n") : "(no free times right now)";
       return `Meetings: you can book a ${s.minutes}-minute online meeting (Google Meet) yourself. This replaces handing meeting requests to the team.
 - Offer the merchant two or three of the free times below, copying each Arabic label exactly, including صباحًا or مساءً; never rewrite a time or call it morning or evening yourself. Never offer or accept any other time. If the merchant asks for a time or day that is not listed, never say it is not available or that you have none that day. Start with: حياك الله، أقرب المواعيد المتاحة: and then give the listed times closest to what they asked for.
 ${contact}
+${style}
 - If none of the times suits them or no free times are listed, hand over to the team as usual.
 Free times (${s.tz}):
 ${list}`;
