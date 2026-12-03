@@ -1541,3 +1541,11 @@ test("every booking Zaid makes adds the team guest", async () => {
   await cal.book({ start: 0, end: 60000, title: "t", email: TEAM_GUEST, chat: "966500000002", tz: "Asia/Riyadh" });
   assert.deepEqual(bodies[1].attendees, [{ email: TEAM_GUEST }]);
 });
+
+test("the merchant's own statement of their current platform wins over a stale record", async () => {
+  const { MERCHANT_RULE } = await import("./merchants");
+  assert.match(MERCHANT_RULE, /record can be out of date/);
+  const links = await import("./flows/links");
+  assert.match(links.TICKET_RULE, /the merchant's current platform/);
+  assert.match(links.TICKET_RULE, /even when <merchant> lists another one/);
+});
