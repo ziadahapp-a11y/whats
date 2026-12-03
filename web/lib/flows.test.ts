@@ -1566,3 +1566,10 @@ test("a booking's Omani number (no plus) is matched to its chat", async () => {
   assert.deepEqual(phonesIn("رقم التاجر: +966501113380"), ["966501113380"]);
   assert.deepEqual(phonesIn("0501113380"), ["966501113380"]);
 });
+
+test("login and password problems point to the reset page and support email, never a ticket", async () => {
+  const { TICKET_RULE } = await import("./flows/links");
+  assert.match(TICKET_RULE, /Login and password problems/);
+  assert.match(TICKET_RULE, /support@ziadah\.app/);
+  assert.match(TICKET_RULE, /https:\/\/web\.ziadah\.app\/forgot-password/);
+});
