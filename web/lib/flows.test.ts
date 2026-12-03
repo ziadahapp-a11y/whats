@@ -1549,3 +1549,13 @@ test("the merchant's own statement of their current platform wins over a stale r
   assert.match(links.TICKET_RULE, /the merchant's current platform/);
   assert.match(links.TICKET_RULE, /even when <merchant> lists another one/);
 });
+
+test("a number in both CRM tabs keeps only the row verified most recently", async () => {
+  const { buildIndex } = await import("./merchants");
+  const head = ["Store Name", "Phone", "Platform", "Last Verified"];
+  const zid = { values: [head, ["Old Store", "+966500000021", "Zid", "2026-10-01"]] };
+  const salla = { values: [head, ["New Store", "+966500000021", "Salla", "2026-11-20"]] };
+  const idx = buildIndex([zid, salla]);
+  assert.equal(idx["966500000021"].length, 1);
+  assert.equal(idx["966500000021"][0].platform, "Salla");
+});

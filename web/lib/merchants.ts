@@ -31,11 +31,12 @@ export function normPhone(raw: string): string | null {
 /** Builds phone -> merchants from the sheet tabs ({values} as Sheets returns them, header row first). */
 export function buildIndex(tabs: { values?: string[][] }[]): Index {
   const index: Index = {};
+  const newest: Record<string, { m: Merchant; when: number }> = {};
   for (const t of tabs) {
     const [head, ...rows] = t.values ?? [];
     if (!head) continue;
     const col = (name: string) => head.findIndex((h) => String(h).trim().toLowerCase() === name.toLowerCase());
-    const c = { name: col("Store Name"), phone: col("Phone"), extra: col("Extra Phones"), email: col("Email"), xemail: col("Extra Emails"), plat: col("Platform"), plan: col("Plan"), end: col("End Date"), st: col("Subscription Status"), sid: col("Store ID") };
+    const c = { name: col("Store Name"), phone: col("Phone"), extra: col("Extra Phones"), email: col("Email"), xemail: col("Extra Emails"), plat: col("Platform"), plan: col("Plan"), end: col("End Date"), st: col("Subscription Status"), sid: col("Store ID"), verified: col("Last Verified") };
     if (c.name < 0 || c.phone < 0) continue;
     for (const r of rows) {
       const cell = (i: number) => (i >= 0 ? String(r[i] ?? "").trim() : "");
@@ -44,9 +45,16 @@ export function buildIndex(tabs: { values?: string[][] }[]): Index {
       const emails = `${cell(c.email)} ${cell(c.xemail)}`.toLowerCase().match(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/g) ?? [];
       const m: Merchant = { store, storeId: cell(c.sid) || undefined, platform: cell(c.plat) || undefined, plan: cell(c.plan) || undefined, end: cell(c.end) || undefined, status: cell(c.st) || undefined, ...(emails.length ? { emails: [...new Set(emails)] } : {}) };
       const phones = `${cell(c.phone)} ${cell(c.extra)}`.split(/[\/,،;\s]+/).map(normPhone).filter((p): p is string => !!p);
-      for (const p of new Set(phones)) (index[p] ??= []).push(m);
+      // a number can sit in both tabs (an old row and a new one): keep only the row verified most recently
+      const when = Date.parse(cell(c.verified)) || 0;
+      for (const p of new Set(phones)) {
+        const prev = newest[p];
+        if (prev && prev.when > when) continue;
+        newest[p] = { m, when };
+      }
     }
   }
+  for (const [p, { m }] of Object.entries(newest)) index[p] = [m];
   return index;
 }
 
