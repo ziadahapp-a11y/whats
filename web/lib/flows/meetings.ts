@@ -202,15 +202,16 @@ export async function storeLinkIn(store: Store, chat: string): Promise<string | 
   return undefined;
 }
 // Saudi mobiles as booking forms write them: +966 5x, 00966 5x, 05x
-const PHONES = /(?:\+|00)?966[\s-]?5[\d\s-]{8,12}|\b05[\d\s-]{8,11}/g;
+// Saudi mobiles and the other Gulf numbers a booking can carry (Oman 968, UAE 971, ...), with or without the + or 00
+const PHONES = /(?:\+|00)?(?:966|968|971|973|974|965|962)[\s-]?\d[\d\s-]{6,11}\d|\b05[\d\s-]{8,11}/g;
 
 export function phonesIn(text: string): string[] {
   // the number Zaid writes in a booking, any country: "رقم التاجر: +971507405545"
   const own = [...text.matchAll(/رقم التاجر:\s*\+?(\d{9,15})/g)].map((m) => m[1]);
-  return [...own, ...(text.match(PHONES) ?? []).map((p) => {
+  return [...new Set([...own, ...(text.match(PHONES) ?? []).map((p) => {
     const d = p.replace(/\D/g, "").replace(/^00/, "");
     return d.startsWith("05") ? `966${d.slice(1)}` : d;
-  }).filter((d) => /^9665\d{8}$/.test(d))];
+  }).filter((d) => /^(966|968|971|973|974|965|962)\d{8,9}$/.test(d))])];
 }
 
 /** The WhatsApp chat a calendar event belongs to: Zaid's own tag, a phone in the booking details, or a guest email the merchant wrote in a chat. */

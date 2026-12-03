@@ -1559,3 +1559,10 @@ test("a number in both CRM tabs keeps only the row verified most recently", asyn
   assert.equal(idx["966500000021"].length, 1);
   assert.equal(idx["966500000021"][0].platform, "Salla");
 });
+
+test("a booking's Omani number (no plus) is matched to its chat", async () => {
+  const { phonesIn } = await import("./flows/meetings");
+  assert.deepEqual(phonesIn("Booked by ziadah app\n968 9587 9178\nEmail"), ["96895879178"]);
+  assert.deepEqual(phonesIn("رقم التاجر: +966501113380"), ["966501113380"]);
+  assert.deepEqual(phonesIn("0501113380"), ["966501113380"]);
+});
