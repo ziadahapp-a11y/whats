@@ -1573,3 +1573,9 @@ test("login and password problems point to the reset page and support email, nev
   assert.match(TICKET_RULE, /support@ziadah\.app/);
   assert.match(TICKET_RULE, /https:\/\/web\.ziadah\.app\/forgot-password/);
 });
+
+test("the login rule asks Zaid to answer like a person and never repeat its last message", async () => {
+  const { TICKET_RULE } = await import("./flows/links");
+  assert.match(TICKET_RULE, /like a person who understands the situation/);
+  assert.match(TICKET_RULE, /never repeat a message you already sent/);
+});
