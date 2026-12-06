@@ -1451,7 +1451,8 @@ test("Zaid does not ask for an email or store link the merchant's number already
   assert.match(known, /Never ask for the email, the store link or the store name/);
   assert.match(known, /\[\[BOOK \S+ on-file\]\]/);
   const noEmail = await m.context("966500000002");
-  assert.match(noEmail, /never ask for the store link or name/);
+  assert.match(noEmail, /never ask for the store name/);
+  assert.match(noEmail, /ask once for the store link so the team can reach the store/);
   assert.match(noEmail, /Never ask for an email: the merchant.s data is linked to this number/);
   const stranger = await m.context("966500000099");
   assert.match(stranger, /This number has no record on file/);
