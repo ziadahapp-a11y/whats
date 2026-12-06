@@ -1591,3 +1591,21 @@ test("a merchant's reply to a question the team just asked is Zaid's to answer n
   const teamStatement = { ...team, id: "t2", text: "تم شيكت الحين" };
   assert.equal(asksTeamQuestion([teamStatement, merchant], merchant), false);
 });
+
+test("Zaid does not book a day other than the one the merchant named", async () => {
+  const { meetings } = await import("./flows/meetings");
+  const base = new MemoryRawKV();
+  await base.set("meta:gcal:token", JSON.stringify({ refresh: "r", email: "team@ziadah.app" }));
+  const store = new Store(new MemoryKV());
+  const now = Date.UTC(2026, 11, 6, 6, 0); // Sunday 6 Dec 09:00 Riyadh
+  await store.saveMessage({ id: "w1", waId: "966500000005", direction: "in", type: "text", text: "يوم الثلاثاء ٣ ونص", timestamp: now / 1000 });
+  const booked: any[] = [];
+  const cal: any = { busy: async () => [], events: async () => [], book: async (o: any) => (booked.push(o), { id: "e1", start: o.start, end: o.end }) };
+  const m = meetings(base, store, () => now, cal);
+  const wrongDay = await m.apply("تمام [[BOOK 2026-12-07T15:30 wmsb@hotmail.com]]", "966500000005", "متجر");
+  assert.equal(booked.length, 0);
+  assert.match(wrongDay, /هذا اليوم اللي تقصده/);
+  await m.apply("تمام [[BOOK 2026-12-08T15:30 wmsb@hotmail.com]]", "966500000005", "متجر");
+  assert.equal(booked.length, 1);
+  assert.equal(new Date(booked[0].start).toISOString().slice(0, 10), "2026-12-08");
+});

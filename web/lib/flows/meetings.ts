@@ -161,6 +161,10 @@ ${list}`;
         if (had) return `موعدنا محجوز لك من قبل ${slotLabel(had.start, s.tz)} بإذن الله${had.meet ? meetLine(had) : "، والفريق بيرسل لك رابط الاجتماع قبل الموعد"}`;
         const slot = frees.find((t) => localIso(t, s.tz) === when);
         if (slot === undefined) throw new Error(`${when} is not free any more`);
+        // the day the merchant named must be the day of the slot Zaid is booking; otherwise ask, never guess
+        const said = store ? (await store.messages(chat, 10)).filter((m) => m.direction === "in").reverse().map((m) => weekdayNamed(`${m.text ?? ""}`)).find(Boolean) : undefined;
+        const on = new Intl.DateTimeFormat("en-US", { timeZone: s.tz, weekday: "long" }).format(new Date(slot));
+        if (said && said !== on) return `${slotLabel(slot, s.tz)}، هذا اليوم اللي تقصده؟ أكد لي اليوم والوقت وأثبته لك.`;
         const site = siteUrl(link) ?? (store ? await storeLinkIn(store, chat) : undefined);
         const storeName = await findMerchant(base, chat).then((l) => l[0]?.store).catch(() => undefined);
         const purpose = store ? await purposeIn(store, chat).catch(() => undefined) : undefined;
@@ -192,6 +196,13 @@ export function siteUrl(raw?: string): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** the English weekday a merchant names in Arabic, e.g. "يوم الثلاثاء" -> "Tuesday" */
+const WEEKDAYS: [RegExp, string][] = [[/الأحد|الاحد/, "Sunday"], [/الاثنين|الإثنين/, "Monday"], [/الثلاثاء|الثلاثا/, "Tuesday"], [/الأربعاء|الاربعاء/, "Wednesday"], [/الخميس/, "Thursday"], [/الجمعة/, "Friday"], [/السبت/, "Saturday"]];
+export function weekdayNamed(text: string): string | undefined {
+  for (const [re, day] of WEEKDAYS) if (re.test(text)) return day;
+  return undefined;
 }
 
 /** what the meeting is about, from the merchant's latest messages: the first topic they name, newest first */
