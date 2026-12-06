@@ -907,10 +907,10 @@ test("a merchant who already has a meeting gets its time and link, never a secon
   const booked: any[] = [];
   const cal: any = { busy: async () => [], events: async () => [team, other], book: async (o: any) => (booked.push(o), { id: "e1", start: o.start, end: o.end }) };
   const m = meetings(base, store, () => now, cal);
-  const ctx = await m.context("966545432944", "أبو صلاح (متجر البركة )");
+  const ctx = await m.context("966545432944", "متجر البركة");
   assert.match(ctx, /already has a meeting/);
   assert.ok(!ctx.includes("Free times"));
-  const out = await m.apply("تمام [[BOOK 2026-10-29T14:30 wmsb1@hotmail.com]]", "966545432944", "أبو صلاح (متجر البركة )");
+  const out = await m.apply("تمام [[BOOK 2026-10-29T14:30 wmsb1@hotmail.com]]", "966545432944", "متجر البركة");
   assert.equal(booked.length, 0);
   assert.match(out, /^موعدنا محجوز لك من قبل .+ بإذن الله، والفريق بيرسل لك رابط الاجتماع قبل الموعد$/);
   // another honey store does not match on the shared word

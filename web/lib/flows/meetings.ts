@@ -259,13 +259,14 @@ const words = (s: string) =>
 export async function existingFor(evs: CalEvent[], store: Store, chat: string, name?: string, email?: string): Promise<CalEvent | undefined> {
   const mine = new Set<string>(email ? [email.toLowerCase()] : []);
   for (const m of await store.messages(chat, 60)) if (m.direction === "in") for (const e of `${m.text ?? ""}`.match(EMAILS) ?? []) mine.add(e.toLowerCase());
-  const named = words(name ?? "");
+  // a meeting the team added by hand (no chat tag, phone or guest) counts only when its title has every distinctive word of the store name
+  const named = [...words(name ?? "")];
   return evs.find(
     (ev) =>
       ev.chat === chat ||
       phonesIn(`${ev.text ?? ""}\n${ev.summary ?? ""}`).includes(chat) ||
       (ev.emails ?? []).some((e) => mine.has(e)) ||
-      (!ev.chat && !ev.emails?.length && [...words(ev.summary ?? "")].some((w) => named.has(w))),
+      (!ev.chat && !ev.emails?.length && named.length > 0 && (() => { const title = words(ev.summary ?? ""); return named.every((w) => title.has(w)); })()),
   );
 }
 
