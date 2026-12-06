@@ -163,7 +163,8 @@ ${list}`;
         if (slot === undefined) throw new Error(`${when} is not free any more`);
         const site = siteUrl(link) ?? (store ? await storeLinkIn(store, chat) : undefined);
         const storeName = await findMerchant(base, chat).then((l) => l[0]?.store).catch(() => undefined);
-        const ev = await cal.book({ start: slot, end: slot + s.minutes * 60000, title: s.title, email, chat, name, storeName, tz: s.tz, store: site });
+        const purpose = store ? await purposeIn(store, chat).catch(() => undefined) : undefined;
+        const ev = await cal.book({ start: slot, end: slot + s.minutes * 60000, title: s.title, email, chat, name, storeName, tz: s.tz, store: site, purpose });
         // the system's confirmation replaces Zaid's own wording, so the merchant reads it once
         return `تم حجز موعدنا ${slotLabel(slot, s.tz)} بإذن الله، ووصلتك دعوة على ${email}.${meetLine(ev)}`;
       } catch (e) {
@@ -191,6 +192,21 @@ export function siteUrl(raw?: string): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** what the meeting is about, from the merchant's latest messages: the first topic they name, newest first */
+const PURPOSES: [RegExp, string][] = [
+  [/تقرير|تقارير/, "تقرير"],
+  [/اداء|أداء|تحليل|احصائ|إحصائ/, "متابعة أداء المتجر"],
+  [/تجهيز|اعداد|إعداد/, "تجهيز المتجر"],
+  [/باقه|باقة|اشتراك|فاتوره|فاتورة|دفع/, "مراجعة الباقة والاشتراك"],
+  [/ربط|تكامل|تثبيت|تركيب|تطبيق/, "ربط المتجر وتثبيت التطبيق"],
+  [/كوبون|عرض|اقتراح|خصم/, "شرح الاقتراحات والكوبونات"],
+];
+export async function purposeIn(store: Store, chat: string): Promise<string> {
+  const msgs = (await store.messages(chat, 30)).filter((m) => m.direction === "in").reverse();
+  for (const m of msgs) for (const [re, label] of PURPOSES) if (re.test(`${m.text ?? ""}`)) return label;
+  return "متابعة استخدام زيادة";
 }
 
 /** the last store link the merchant wrote in the chat */

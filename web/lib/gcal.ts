@@ -232,10 +232,11 @@ export class Calendar {
   }
 
   /** `chat` empty: a meeting booked for a merchant whose WhatsApp number is not known */
-  async book(o: { start: number; end: number; title: string; email: string; chat: string; name?: string; storeName?: string; tz: string; store?: string; note?: string }): Promise<CalEvent> {
+  async book(o: { start: number; end: number; title: string; email: string; chat: string; name?: string; storeName?: string; tz: string; store?: string; note?: string; purpose?: string }): Promise<CalEvent> {
     const who = o.storeName || o.name;
     const lines = [
       o.note ?? "حجزه زيد من واتساب.",
+      o.purpose ? `سبب الاجتماع: ${o.purpose}` : "",
       o.storeName ? `اسم المتجر: ${o.storeName}` : "",
       o.name && o.name !== o.storeName ? `اسم التاجر في واتساب: ${o.name}` : "",
       o.chat ? `رقم التاجر: +${o.chat}` : "رقم التاجر: غير معروف",
