@@ -6,7 +6,7 @@ import type { Conversation, Store } from "../store";
 import type { Channel } from "./engine";
 import { findMerchant } from "../merchants";
 import { isAppAuto } from "./links";
-import { Calendar, connection, type CalEvent, freeSlots, getSettings, localIso, slotLabel, spread, timeLabel, type Settings } from "../gcal";
+import { Calendar, TEAM_GUEST, connection, type CalEvent, freeSlots, getSettings, localIso, slotLabel, spread, timeLabel, type Settings } from "../gcal";
 
 export const HANDOFF = "جاري تحويلك للفريق المختص\n\nان لم تتلقى رد خلال 24 ساعة، فضلاً عاود الإرسال فذلك بسبب كثرة الرسائل أو اجازة الأسبوع";
 const MARKER = /\[\[\s*BOOK\s+(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})\s+([^\s\]]+)(?:\s+([^\s\]]+))?\s*\]\]/i;
@@ -95,7 +95,7 @@ ${times.map((t) => `- ${slotLabel(t, s.tz)} [${localIso(t, s.tz)}]`).join("\n")}
       const contact = rec.some((m) => m.emails?.length)
         ? `- This merchant's email and store are already on file for their number. Never ask for the email, the store link or the store name. When the merchant has clearly chosen one of these times, write a short confirmation and end the reply with exactly [[BOOK <time in brackets> ${ON_FILE}]], for example [[BOOK ${example} ${ON_FILE}]]. If the merchant gives a different email, use it instead: [[BOOK <time in brackets> <email>]]. The system books it and adds the meeting link.`
         : rec.length
-          ? `- This merchant's store is already on file for their number, so never ask for the store link or name. To send the calendar invite you need their email: ask for it if it is not in the conversation. Only when the merchant has clearly chosen one of these times and given an email, write a short confirmation and end the reply with exactly [[BOOK <time in brackets> <email>]], for example [[BOOK ${example} name@example.com]]. The system books it and adds the meeting link.`
+          ? `- This merchant's store is already on file for their number, so never ask for the store link or name. Never ask for an email: the merchant's data is linked to this number. Only when the merchant has clearly chosen one of these times, write a short confirmation and end the reply with exactly [[BOOK <time in brackets> ${ON_FILE}]], for example [[BOOK ${example} ${ON_FILE}]]. The system books it and adds the meeting link.`
           : `- This number has no record on file. To send the calendar invite you need the merchant's email, and the team needs their store link; after they pick a time, ask for whichever is not in the conversation, both in one message, once only.
 - Only when the merchant has clearly chosen one of these times and given an email, write a short confirmation and end the reply with exactly [[BOOK <time in brackets> <email> <store link>]], for example [[BOOK ${example} name@example.com https://shop.example.com]]. Leave the store link out only if the merchant has none or does not want to share it; never invent one. The system books it and adds the meeting link.`;
       const list = offer.length ? offer.map((t) => `- ${slotLabel(t, s.tz)} [${localIso(t, s.tz)}]`).join("\n") : "(no free times right now)";
@@ -147,7 +147,8 @@ ${list}`;
           [, when] = m;
           email = m[2];
           link = m[3];
-          if (email.toLowerCase() === ON_FILE) email = recs.flatMap((r) => r.emails ?? [])[0] ?? "";
+          // no email on file: the booking still goes ahead with the team as the only guest, so nothing is asked of the merchant
+          if (email.toLowerCase() === ON_FILE) email = recs.flatMap((r) => r.emails ?? [])[0] ?? TEAM_GUEST;
         } else {
           // a fixed exception time (approved by the team, outside the offer): it only books if it is still free
           const yr = new Date(now()).getFullYear();

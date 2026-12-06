@@ -1452,7 +1452,7 @@ test("Zaid does not ask for an email or store link the merchant's number already
   assert.match(known, /\[\[BOOK \S+ on-file\]\]/);
   const noEmail = await m.context("966500000002");
   assert.match(noEmail, /never ask for the store link or name/);
-  assert.match(noEmail, /ask for it if it is not in the conversation/);
+  assert.match(noEmail, /Never ask for an email: the merchant.s data is linked to this number/);
   const stranger = await m.context("966500000099");
   assert.match(stranger, /This number has no record on file/);
   const when = /\[\[BOOK (\S+) on-file\]\]/.exec(known)![1];
@@ -1460,9 +1460,11 @@ test("Zaid does not ask for an email or store link the merchant's number already
   assert.equal(booked.length, 1);
   assert.equal(booked[0].email, "sara@shop.sa");
   assert.match(out, /sara@shop\.sa/);
-  // a number with no email on file cannot book with the placeholder
-  assert.ok((await m.apply(`[[BOOK ${when} on-file]]`, "966500000002")).includes("الفريق"));
-  assert.equal(booked.length, 1);
+  // a number with no email on file books with the team as the only guest, without asking the merchant for an email
+  const { TEAM_GUEST } = await import("./gcal");
+  await m.apply(`[[BOOK ${when} on-file]]`, "966500000002");
+  assert.equal(booked.length, 2);
+  assert.equal(booked[1].email, TEAM_GUEST);
 });
 
 test("a reply in the middle of a booking is Zaid's even when a team member sent the link", async () => {
