@@ -178,6 +178,17 @@ export const WHATS_NEW_RULE = `When a merchant asks what is new, what we offer o
 - مركز إشعارات ودعم مباشر داخل لوحة التحكم.
 Never claim more than this list. Do not answer with only "معك فريق زيادة" to such a question.`;
 
+/** When a merchant asks for the videos or explanations of the features (ارسل المقاطع، وش الشروحات). */
+export const VIDEOS_RULE = `When a merchant asks for the videos, the explanations or the clips of the features (ارسل لي المقاطع، الشروحات، فيديوهات)، answer with this list in one message, then ask which feature they want to try first:
+جرّب الخصائص الأنسب لمتجرك:
+- خاصية الذكاء الاصطناعي: https://www.youtube.com/watch?v=pCCvy_5_nUg
+- خاصية الباقات: https://www.youtube.com/watch?v=e-cWqg43Ymw
+- اشترِ أكثر ووفر أكثر: https://www.youtube.com/watch?v=NsUGYJJfLrY
+- اقتراح الشراء معًا: https://www.youtube.com/watch?v=h9fL3K4g450
+- خاصية كوبون الخصم: https://youtube.com/shorts/3Tb82a9ss9E
+- اختبار ظهور الاقتراحات: https://www.youtube.com/watch?v=WCAzl8pEJNE
+Send only these links, never other video links.`;
+
 /** A team member told the merchant they are checking something ("بتأكد بخصوصه الحين"). */
 const TEAM_PROMISE = /بتأكد|بتاكد|بنتأكد|بنتاكد|بشيك|بنشيك|اشيك عليه|بتحقق|بنتحقق|بنراجع|براجع|جاري (?:التحقق|التأكد|التاكد|المراجعة|الفحص|المتابعة)|ارجع لك|نرجع لك|برجع لك|بنرجع لك|بفيدك|نفيدك/;
 /** The merchant reported something not working. */
