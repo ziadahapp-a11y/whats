@@ -1579,3 +1579,12 @@ test("the login rule asks Zaid to answer like a person and never repeat its last
   assert.match(TICKET_RULE, /like a person who understands the situation/);
   assert.match(TICKET_RULE, /never repeat a message you already sent/);
 });
+
+test("a merchant's reply to a question the team just asked is Zaid's to answer now", async () => {
+  const { asksTeamQuestion } = await import("./flows/engine");
+  const team = { id: "t1", direction: "out", source: "business_app", text: "أي استفسار أو خدمة أخرى؟", timestamp: 100 };
+  const merchant = { id: "m1", direction: "in", text: "تسلم ب اشوف", timestamp: 160 };
+  assert.equal(asksTeamQuestion([team, merchant], merchant), true);
+  const teamStatement = { ...team, id: "t2", text: "تم شيكت الحين" };
+  assert.equal(asksTeamQuestion([teamStatement, merchant], merchant), false);
+});

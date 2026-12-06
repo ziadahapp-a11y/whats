@@ -269,6 +269,13 @@ async function transcriptFor(x: Ctx, d: EngineDeps, a: { context: number; scope:
  * or someone already answered it; "wait" while the team is handling the chat and the message is not yet
  * TEAM_WAIT_SECS old (the catch-up answers it later if nobody did).
  */
+/** The merchant answers a question the team just asked (the team\'s last message before this one ends with a question mark): Zaid answers now. */
+export function asksTeamQuestion(recent: { direction: string; source?: string; text?: string; caption?: string; timestamp: number; id: string }[], m: { id: string; timestamp: number }): boolean {
+  const team = recent.filter((k) => k.direction === "out" && k.source === "business_app" && !isAppAuto(k) && k.timestamp <= m.timestamp && k.id !== m.id).pop();
+  // a live question only: the team's message is recent, so an old campaign question still waits for the team
+  return !!team && m.timestamp - team.timestamp <= 30 * 60 && /[؟?]\s*$/.test((team.text ?? team.caption ?? "").trim());
+}
+
 async function teamHold(d: EngineDeps, x: Ctx): Promise<"answer" | "wait" | "skip"> {
   const m = x.msg;
   if (!m) return "answer";
@@ -286,7 +293,7 @@ async function teamHold(d: EngineDeps, x: Ctx): Promise<"answer" | "wait" | "ski
   if (!wrote || nowS - wrote >= TEAM_ACTIVE_SECS) return "answer";
   // a merchant answering a team member's own message (an outreach, a question, a campaign) waits for that team member first
   // a follow-up the team opened the chat with is Zaid's to continue; only a conversation a team member is holding waits
-  if (answersTeam(recent, m.id)) return teamOpener(recent, m.id) ? "answer" : "wait";
+  if (answersTeam(recent, m.id)) return teamOpener(recent, m.id) || asksTeamQuestion(recent, m) ? "answer" : "wait";
   return (replied && nowS - replied < TEAM_OWNS_SECS) || nowS - wrote < TEAM_UNCLEAR_SECS ? "wait" : "answer";
 }
 
