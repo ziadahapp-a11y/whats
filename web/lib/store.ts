@@ -176,7 +176,7 @@ export class Store {
 
   async conversations(limit = 20, query?: string, now = Math.floor(Date.now() / 1000)): Promise<Conversation[]> {
     if (!query) {
-      const fast = await this.summaryConversations(limit, now);
+      const fast = (await this.summaryConversations(limit, now)) ?? (await this.buildSummaryOnce(limit, now));
       if (fast) return fast;
     }
     const scan = query ? 500 : limit;
@@ -222,7 +222,23 @@ export class Store {
       });
   }
 
-  /** Builds or replaces the summary hash from the stored messages. Run by hand, never inside a request. */
+  /**
+   * The first chat list read without a summary builds it, so a number never stays on the slow path
+   * (3 commands per chat). One request builds at a time; the others read the slow way meanwhile.
+   * A failed build leaves no sum:ok and is tried again once the lock expires.
+   */
+  private async buildSummaryOnce(limit: number, now: number): Promise<Conversation[] | null> {
+    if ((await this.kv.set(`${this.p}sum:building`, 1, { ex: 120, nx: true })) !== "OK") return null;
+    try {
+      await this.rebuildSummary();
+    } catch (e) {
+      console.error("chat summary build failed", e);
+      return null;
+    }
+    return this.summaryConversations(limit, now);
+  }
+
+  /** Builds or replaces the summary hash from the stored messages. */
   async rebuildSummary(batch = 100): Promise<number> {
     const waIds = await this.allChats();
     let n = 0;

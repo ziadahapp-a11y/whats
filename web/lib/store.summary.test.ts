@@ -37,3 +37,30 @@ test("a new chat after the build is in the summary, and names are kept", async (
   assert.equal(list[0].waId, "333");
   assert.equal(list[0].name, "New");
 });
+
+test("the first chat list without a summary builds it once, and the next reads use it", async () => {
+  const kv = new MemoryKV();
+  const store = new Store(kv, "p:");
+  const now = 1_700_000_000;
+  await store.saveMessage(msg("a1", "111", now - 100, "in"));
+  await store.saveMessage(msg("b1", "222", now - 50, "in"));
+  await kv.del("p:sum"); // as on a number whose messages predate the summary hash
+  assert.equal(await kv.get("p:sum:ok"), null);
+
+  const first = await store.conversations(10, undefined, now);
+  assert.deepEqual(first.map((c) => c.waId), ["222", "111"]);
+  assert.equal(await kv.get("p:sum:ok"), 1);
+
+  await store.saveMessage(msg("c1", "333", now - 10, "in"));
+  assert.deepEqual((await store.conversations(10, undefined, now)).map((c) => c.waId), ["333", "222", "111"]);
+});
+
+test("while another request holds the build lock, the chat list is still read the slow way", async () => {
+  const kv = new MemoryKV();
+  const store = new Store(kv);
+  const now = 1_700_000_000;
+  await store.saveMessage(msg("a1", "111", now - 100, "in"));
+  await kv.set("sum:building", 1, { ex: 120 });
+  assert.deepEqual((await store.conversations(10, undefined, now)).map((c) => c.waId), ["111"]);
+  assert.equal(await kv.get("sum:ok"), null);
+});
