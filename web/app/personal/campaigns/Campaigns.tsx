@@ -65,9 +65,16 @@ const REASON: Record<string, string> = {
   invalid_consent_date: "تاريخ الموافقة غير صالح (اكتبه 2026-09-01 أو اجعله تاريخاً في إكسل)",
   future_consent_date: "تاريخ الموافقة في المستقبل",
   opted_out: "منسحب من الرسائل",
-  cooldown: "وصلته رسالة تسويقية خلال آخر 7 أيام",
+  cooldown: "وصلته رسالة تسويقية خلال آخر 14 يوم",
+  same_template: "وصله نفس القالب من قبل",
   missing_param: "قيمة متغير ناقصة",
   bad_param: "قيمة متغير غير مقبولة (سطر جديد أو مسافات كثيرة)",
+};
+const SKIP: Record<string, string> = {
+  opted_out: "منسحب",
+  already_sent: "أُرسلت قبل",
+  same_template: "وصله نفس القالب",
+  cooldown: "وصلته رسالة خلال 14 يوم",
 };
 const STATUS: Record<string, string> = {
   dry_run: "جاهزة للبدء",
@@ -348,7 +355,7 @@ function App({ secret }: { secret: string }) {
           <div className="meter" aria-label={`${pct}%`}><span style={{ width: `${pct}%` }} /></div>
           <p>
             <strong>{current.cursor}</strong> من {current.total} · أُرسلت {current.sent} · فشلت {current.failed} · تخطّينا {current.skipped}
-            {current.skipped > 0 && <span className="hint"> ({Object.entries(current.skippedBy).map(([k, v]) => `${k === "opted_out" ? "منسحب" : "أُرسلت قبل"} ${v}`).join("، ")})</span>}
+            {current.skipped > 0 && <span className="hint"> ({Object.entries(current.skippedBy).map(([k, v]) => `${SKIP[k] ?? k} ${v}`).join("، ")})</span>}
           </p>
           {current.status === "waiting" && <p className="hint">انتهت الدفعة التجريبية ({current.pilotSize}). ننتظر {waitLeft} ثانية لنقرأ نتائج التسليم قبل ما نكمل. افتح التقرير وراجع الأخطاء.</p>}
           {current.status === "halted" && <p className="err" role="alert">توقفت: {current.haltReason}</p>}

@@ -152,7 +152,7 @@ export function registerMarketingTools(server: McpServer, { graph, store, cfg }:
     {
       title: "Check a campaign without sending",
       description:
-        "Screens a customer list for a marketing campaign and sends NOTHING. Checks the number (connected, GREEN quality, or UNKNOWN for a not-yet-rated number with a 50-recipients-a-day cap), the template (approved MARKETING; a media header, a {{1}} in a text header and a {{1}} at the end of a link button are filled from the options below), the messaging limit, and every recipient (Saudi mobile, consent, opt-out, 7-day cooldown, variable values). Use upload_id from the dashboard upload, or rows for a small list. When everything passes it returns a campaign_id and a confirm_token. Show the person the summary and the blocked rows before going further.",
+        "Screens a customer list for a marketing campaign and sends NOTHING. Checks the number (connected, GREEN quality, or UNKNOWN for a not-yet-rated number with a 50-recipients-a-day cap), the template (approved MARKETING; a media header, a {{1}} in a text header and a {{1}} at the end of a link button are filled from the options below), the messaging limit, and every recipient (Saudi mobile, consent, opt-out, never the same template twice, 14 days after any marketing message, variable values). Use upload_id from the dashboard upload, or rows for a small list. When everything passes it returns a campaign_id and a confirm_token. Show the person the summary and the blocked rows before going further.",
       inputSchema: z.object({
         template_name: z.string(),
         language: z.string().default("ar"),

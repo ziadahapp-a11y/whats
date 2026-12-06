@@ -115,6 +115,9 @@ export async function target(a: Admin, id: string | null | undefined): Promise<T
         const res = await graph.sendMessage(chat, { type: "template", template: { name: t.name, language: { code: t.language }, ...(components.length ? { components } : {}) } });
         const text = (t.body ?? "").replace(/\{\{(\d+)\}\}/g, (_, n) => t.params[Number(n) - 1] ?? "");
         await store.saveMessage({ id: res.messageId, waId: chat, direction: "out", type: "template", text: text || `[قالب ${t.name}]`, mediaId, timestamp: Math.floor(Date.now() / 1000), status: "sent", source: "api" });
+        // A marketing template counts for the campaign rules: never the same template twice, and the wait before a different one.
+        const info = await graph.getTemplateInfo(t.name, t.language).catch(() => null);
+        if (info?.category === "MARKETING") await store.recordMarketingSend(chat, Date.now(), t.name).catch((err) => console.error("template history not saved", err));
         return res.messageId;
       },
       react: async (chat, messageId, emoji) => void (await graph.sendMessage(chat, { type: "reaction", reaction: { message_id: messageId, emoji } })),

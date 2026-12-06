@@ -1,5 +1,5 @@
 import { admin, err } from "@/lib/admin";
-import { advanceCampaign, campaignReport, createDryRun, listCampaigns, sendLog, sendLogXlsx, resumeCampaign, retryUndelivered, startCampaign, stopCampaign, switchTemplate, templateShape, undeliveredRecipients, undeliveredXlsx, type MediaKind, type SendOptions } from "@/lib/campaign";
+import { advanceCampaign, backfillTemplateHistory, campaignReport, createDryRun, listCampaigns, sendLog, sendLogXlsx, resumeCampaign, retryUndelivered, startCampaign, stopCampaign, switchTemplate, templateShape, undeliveredRecipients, undeliveredXlsx, type MediaKind, type SendOptions } from "@/lib/campaign";
 import { GraphError } from "@/lib/graph";
 import { loadUpload, saveUpload, storageProblem, submitTemplate } from "@/lib/marketing";
 import { normalizeSaudiMobile } from "@/lib/preflight";
@@ -155,6 +155,9 @@ export async function POST(req: Request) {
         if ("error" in r) return fail(r.error, 409);
         return Response.json(r);
       }
+      case "template_history_backfill":
+        // Counts only unless apply is exactly true. Fills the per-number template history from saved campaigns and cached messages.
+        return Response.json(await backfillTemplateHistory(deps, { apply: body.apply === true }));
       case "control": {
         const id = String(body.id ?? "");
         if (body.action === "resume") {

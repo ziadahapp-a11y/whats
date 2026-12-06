@@ -165,6 +165,7 @@ export type BlockReason =
   | "future_consent_date"
   | "opted_out"
   | "cooldown"
+  | "same_template"
   | "missing_param"
   | "bad_param";
 
@@ -184,15 +185,19 @@ export type RecipientContext = {
   held?: ReadonlySet<string>;
   /** Normalised number to the time (ms) of the last marketing message sent to it. */
   lastMarketingAt: ReadonlyMap<string, number>;
-  /** Minimum gap between two marketing messages to the same number. Default 7 days. */
+  /** Minimum gap between two marketing messages to the same number. Default 14 days. */
   cooldownMs?: number;
-  /** Numbers whose earlier send was not delivered: the cooldown does not apply to them. */
+  /** Numbers whose earlier send was not delivered: the cooldown from lastMarketingAt does not apply to them. It never lifts the template rules below. */
   retry?: ReadonlySet<string>;
+  /** The template this list is for. With templatesSent: a number that got this template before is blocked for good. */
+  template?: string;
+  /** Normalised number to its template history (template name to the time Meta accepted it). A different template waits the cooldown, retry or not. */
+  templatesSent?: ReadonlyMap<string, Readonly<Record<string, number>>>;
   /** How many variables the template body has; every row must supply exactly this many. */
   paramCount: number;
 };
 
-export const DEFAULT_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
+export const DEFAULT_COOLDOWN_MS = 14 * 24 * 60 * 60 * 1000;
 
 // Meta rejects a template parameter that has a newline, a tab or a run of spaces.
 const BAD_PARAM = /[\r\n\t]| {4,}/;
@@ -240,6 +245,13 @@ export function screenRecipients<T extends RecipientRow>(rows: readonly T[], ctx
 
     if (ctx.optedOut.has(phone)) return block(phone, "opted_out", "Number opted out or blocked the business.");
     if (ctx.held?.has(phone)) return block(phone, "cooldown", "A recent send to this number failed; it is held for a while.");
+    const history = ctx.templatesSent?.get(phone);
+    if (history && ctx.template && typeof history[ctx.template] === "number") return block(phone, "same_template", `Already received the template "${ctx.template}".`);
+    const lastOther = history ? Math.max(...Object.entries(history).filter(([t]) => t !== ctx.template).map(([, at]) => at), -Infinity) : -Infinity;
+    if (ctx.now - lastOther < cooldown) {
+      const days = Math.ceil((cooldown - (ctx.now - lastOther)) / 86_400_000);
+      return block(phone, "cooldown", `Received a different marketing template recently; eligible again in ${days} day(s).`);
+    }
     const last = ctx.lastMarketingAt.get(phone);
     if (last !== undefined && !ctx.retry?.has(phone) && ctx.now - last < cooldown) {
       const days = Math.ceil((cooldown - (ctx.now - last)) / 86_400_000);
@@ -314,6 +326,8 @@ export type PreflightInput<T extends RecipientRow> = {
   recent24h: ReadonlySet<string>;
   cooldownMs?: number;
   retry?: ReadonlySet<string>;
+  /** Template history per number; the template name comes from input.template. */
+  templatesSent?: ReadonlyMap<string, Readonly<Record<string, number>>>;
   capacityMargin?: number;
 };
 
@@ -342,6 +356,8 @@ export function preflight<T extends RecipientRow>(input: PreflightInput<T>): Pre
     lastMarketingAt: input.lastMarketingAt,
     cooldownMs: input.cooldownMs,
     retry: input.retry,
+    template: input.template?.name,
+    templatesSent: input.templatesSent,
     paramCount: input.template?.paramCount ?? 0,
   });
   const capacity = checkCapacity(

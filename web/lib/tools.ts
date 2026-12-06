@@ -280,9 +280,11 @@ export function registerTools(server: McpServer, { graph, store, canSend = true 
             ...(body_params.length ? [{ type: "body", parameters: body_params.map((t) => ({ type: "text", text: t })) }] : []),
           ];
         const res = await graph.sendMessage(to, { type: "template", template: { name, language: { code: language }, ...(comps.length ? { components: comps } : {}) } });
-        const raw = components ? null : await graph.getTemplate(name, language).catch(() => null);
-        const text = renderTemplateText(raw?.components, body_params, header_params) ?? `[template ${name}] ${body_params.join(" | ")}`.trim();
-        await recordOutgoing(to, res, { type: "template", text });
+        const raw = await graph.getTemplate(name, language).catch(() => null);
+        const text = (components ? null : renderTemplateText(raw?.components, body_params, header_params)) ?? `[template ${name}] ${body_params.join(" | ")}`.trim();
+        const waId = await recordOutgoing(to, res, { type: "template", text });
+        // A marketing template counts for the campaign rules: never the same template twice, and the wait before a different one.
+        if (raw?.category === "MARKETING") await store.recordMarketingSend(waId, Date.now(), name).catch((err) => console.error("template history not saved", err));
         return json({ sent: true, message_id: res.messageId });
       } catch (e) {
         return fail(describeError(e));

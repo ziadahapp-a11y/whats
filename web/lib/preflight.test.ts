@@ -81,10 +81,10 @@ test("every recipient rule blocks with its own reason", () => {
   );
 });
 
-test("cooldown ends after seven days", () => {
-  const last = new Map([["966500000001", NOW - 7 * DAY - 1]]);
+test("cooldown ends after fourteen days", () => {
+  const last = new Map([["966500000001", NOW - 14 * DAY - 1]]);
   assert.equal(screenRecipients([row()], ctx({ lastMarketingAt: last })).accepted.length, 1);
-  const recent = new Map([["966500000001", NOW - 7 * DAY + 1000]]);
+  const recent = new Map([["966500000001", NOW - 14 * DAY + 1000]]);
   assert.equal(screenRecipients([row()], ctx({ lastMarketingAt: recent })).blocked[0].reason, "cooldown");
 });
 
@@ -131,4 +131,15 @@ test("an UNKNOWN-quality number is capped at 50 new recipients per 24 hours", ()
   assert.equal(unknown.summary.deferred, 1);
   assert.equal(preflight({ ...base, phone: { ...GOOD, quality_rating: "UNKNOWN" }, rows: rows.slice(0, 50) }).ok, true);
   assert.equal(preflight({ ...base, phone: GOOD, rows }).ok, true, "no cap once GREEN");
+});
+
+test("template history: same template is blocked for good, a different one waits 14 days, a retry lifts neither", () => {
+  const p = "966500000001";
+  const history = (t: string, at: number) => new Map([[p, { [t]: at }]]);
+  const same = screenRecipients([row()], ctx({ template: "a", templatesSent: history("a", NOW - 400 * DAY), retry: new Set([p]) }));
+  assert.equal(same.blocked[0]?.reason, "same_template");
+  const other = screenRecipients([row()], ctx({ template: "a", templatesSent: history("b", NOW - 2 * DAY), retry: new Set([p]) }));
+  assert.equal(other.blocked[0]?.reason, "cooldown");
+  const old = screenRecipients([row()], ctx({ template: "a", templatesSent: history("b", NOW - 15 * DAY) }));
+  assert.equal(old.accepted.length, 1);
 });

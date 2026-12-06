@@ -326,11 +326,36 @@ export class Store {
     return phones.flatMap((phone, i) => (rows[i]?.active ? [{ phone, at: rows[i]!.at, reason: rows[i]!.reason }] : []));
   }
 
-  /** Notes that a marketing message went to this number, for the cooldown and the 24-hour capacity count. */
-  async recordMarketingSend(phone: string, at = Date.now()) {
+  /**
+   * Notes that a marketing message went to this number, for the cooldown and the 24-hour capacity count.
+   * With a template name it also goes into the number's template history: the same template is never sent to it again.
+   */
+  async recordMarketingSend(phone: string, at = Date.now(), template?: string) {
     const p = this.mkPhone(phone);
     await this.kv.set(`${this.p}mk:last:${p}`, at);
     await this.kv.zadd(`${this.p}mk:recent`, { score: at, member: p });
+    if (template) await this.recordTemplateSend(p, template, at);
+  }
+
+  /** Adds one template to the number's history (template name to the time Meta accepted it). Keeps the latest time. */
+  async recordTemplateSend(phone: string, template: string, at = Date.now()) {
+    const p = this.mkPhone(phone);
+    const key = `${this.p}mk:tpl:${p}`;
+    const had = (await this.kv.get<Record<string, number>>(key)) ?? {};
+    if (typeof had[template] === "number" && had[template] >= at) return false;
+    await this.kv.set(key, { ...had, [template]: at });
+    return true;
+  }
+
+  /** Each number's template history: template name to the time (ms) Meta accepted it. Numbers with none are absent. */
+  async templatesSent(phones: readonly string[]): Promise<Map<string, Record<string, number>>> {
+    const rows = await this.mgetAll<Record<string, number>>(phones.map((p) => `${this.p}mk:tpl:${this.mkPhone(p)}`));
+    const out = new Map<string, Record<string, number>>();
+    phones.forEach((p, i) => {
+      const r = rows[i];
+      if (r && typeof r === "object" && Object.keys(r).length) out.set(p, r);
+    });
+    return out;
   }
 
   /** When each of these numbers last received a marketing message; numbers never messaged are absent. */

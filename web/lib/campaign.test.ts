@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { advanceCampaign, campaignReport, createDryRun, resumeCampaign, retryUndelivered, startCampaign, stopCampaign, undeliveredRecipients, undeliveredXlsx, sendLog, sendLogXlsx, unsupportedReason, type CampaignDeps, type DryRunRow } from "./campaign";
+import { advanceCampaign, backfillTemplateHistory, campaignReport, createDryRun, resumeCampaign, retryUndelivered, startCampaign, stopCampaign, undeliveredRecipients, undeliveredXlsx, sendLog, sendLogXlsx, unsupportedReason, type CampaignDeps, type DryRunRow } from "./campaign";
 import { GraphError } from "./graph";
 import { MemoryKV, Store } from "./store";
 
@@ -396,7 +396,7 @@ test("over the 24-hour cap the campaign waits, then sends the rest once the wind
   assert.equal((await campaignReport(t.deps, id))?.status, "completed");
 });
 
-test("undelivered = failed, accepted but not delivered; delivered ones drop out; retry is not blocked by the cooldown", async () => {
+test("undelivered = failed, accepted but not delivered; delivered ones drop out; retry never repeats the same template", async () => {
   const t = setup({ tier: "TIER_1K" });
   const id = await started(t, 3);
   t.g.failFor.set(phone(2), 131026);
@@ -414,10 +414,12 @@ test("undelivered = failed, accepted but not delivered; delivered ones drop out;
     [phone(3), "not_delivered"],
   ]);
 
+  // Meta accepted phone 3 with this template: a retry must not send the same template again. Phone 2 is held after 131026.
   const retry = await retryUndelivered(t.deps, id);
   assert.ok(retry);
-  assert.equal(retry.ok, true, JSON.stringify(retry.checks.filter((c) => !c.ok)));
-  assert.equal(retry.summary.accepted, 1, "phone 3 is retried although messaged recently; the failed phone 2 is not");
+  assert.equal(retry.summary.accepted, 0);
+  assert.equal(retry.summary.byReason.same_template, 1, "phone 3 already got this template");
+  assert.equal(retry.summary.byReason.cooldown, 1, "phone 2 is held after its failed send");
 });
 
 test("a failed send is opted out for every later campaign, and the Excel export keeps phone numbers as text", async () => {
@@ -443,7 +445,7 @@ test("a failed send is opted out for every later campaign, and the Excel export 
   // A new dry run must not offer the failed number again, even without the retry option.
   const dry = await createDryRun(t.deps, { template: TEMPLATE, rows: rows(3) });
   assert.equal(dry.summary.byReason.opted_out, 1, "the failed number");
-  assert.equal(dry.summary.byReason.cooldown, 2, "the two messaged numbers are still under the 7-day cooldown");
+  assert.equal(dry.summary.byReason.same_template, 2, "the two messaged numbers already got this template");
   assert.equal(dry.summary.accepted, 0);
 });
 
@@ -487,4 +489,73 @@ test("the send log has one row per recipient with its result, across every campa
   assert.ok(xlsx.length > 0);
   const onlyThis = await sendLog(t.deps, [id]);
   assert.equal(onlyThis.length, rows.length);
+});
+
+const DAY = 24 * 60 * 60 * 1000;
+
+/** Runs TEMPLATE to n numbers until the campaign completes. */
+async function sentAll(t: ReturnType<typeof setup>, n: number) {
+  const id = await started(t, n);
+  for (let i = 0; i < 20; i++) {
+    const v = await advanceCampaign(t.deps, id, fast);
+    if (v.status === "completed") break;
+  }
+  assert.equal((await campaignReport(t.deps, id))?.status, "completed");
+  return id;
+}
+
+test("the same template never goes to a number twice; a different one waits 14 days", async () => {
+  const t = setup();
+  await sentAll(t, 3);
+  assert.deepEqual(Object.keys((await t.store.templatesSent([phone(1)])).get(phone(1)) ?? {}), [TEMPLATE.name], "the send is in the history");
+
+  t.clock.t = NOW + 60 * DAY;
+  const same = await createDryRun(t.deps, { template: TEMPLATE, rows: rows(3) });
+  assert.equal(same.summary.accepted, 0);
+  assert.equal(same.summary.byReason.same_template, 3, "even two months later");
+
+  const OTHER = { name: "winter_offer", language: "ar" };
+  t.clock.t = NOW + 13 * DAY;
+  const early = await createDryRun(t.deps, { template: OTHER, rows: rows(3) });
+  assert.equal(early.summary.accepted, 0);
+  assert.equal(early.summary.byReason.cooldown, 3, "a different template inside 14 days");
+
+  t.clock.t = NOW + 15 * DAY;
+  const later = await createDryRun(t.deps, { template: OTHER, rows: rows(3) });
+  assert.equal(later.summary.accepted, 3, "a different template after 14 days");
+});
+
+test("a number that got the template after the dry run is skipped at send time", async () => {
+  const t = setup();
+  const id = await started(t, 3);
+  // Sent by hand (the send_template tool) between the check and the send.
+  await t.store.recordTemplateSend(phone(2), TEMPLATE.name, NOW);
+  for (let i = 0; i < 20; i++) {
+    const v = await advanceCampaign(t.deps, id, fast);
+    if (v.status === "completed") break;
+  }
+  assert.deepEqual(t.g.sends.map((x) => x.to), [phone(1), phone(3)]);
+  assert.equal((await campaignReport(t.deps, id))?.skippedBy.same_template, 1);
+});
+
+test("template history backfill counts by default and writes only on apply", async () => {
+  const t = setup();
+  await sentAll(t, 2);
+  // An older marketing template sent outside the campaigns page, only in the message cache.
+  await t.store.saveMessage({ id: "wamid.old", waId: phone(9), direction: "out", type: "template", text: "*عنوان*\n\nهلا سارة، عرض الصيف لك فقط", timestamp: Math.floor((NOW - 20 * DAY) / 1000), status: "delivered", source: "api" });
+  await t.store.saveMessage({ id: "wamid.util", waId: phone(8), direction: "out", type: "template", text: "رسالة خدمة", timestamp: Math.floor(NOW / 1000), status: "delivered", source: "api" });
+  const graph = { listTemplates: async () => ({ data: [{ name: TEMPLATE.name, category: "MARKETING", components: [{ type: "BODY", text: "هلا {{1}}، عرض الصيف لك فقط" }] }] }) };
+
+  const dry = await backfillTemplateHistory({ store: t.store, graph: graph as any });
+  assert.equal(dry.applied, false);
+  assert.equal(dry.found.campaigns, 2);
+  assert.equal(dry.pairs, 3);
+  assert.equal(dry.alreadyKnown, 2, "the campaign sends are already recorded");
+  assert.equal(dry.toWrite, 1);
+  assert.equal(dry.unmatchedMessages, 1, "the utility message matches no marketing template");
+  assert.equal((await t.store.templatesSent([phone(9)])).size, 0, "a dry run writes nothing");
+
+  const done = await backfillTemplateHistory({ store: t.store, graph: graph as any }, { apply: true });
+  assert.equal(done.applied, true);
+  assert.equal((await t.store.templatesSent([phone(9)])).get(phone(9))?.[TEMPLATE.name], NOW - 20 * DAY);
 });

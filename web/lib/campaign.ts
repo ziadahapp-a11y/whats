@@ -13,7 +13,7 @@ import { randomUUID } from "node:crypto";
 import ExcelJS from "exceljs";
 import { DEFAULT_BREAKER, HALT_CODES, evaluate, parseErrorCode, qualityAllowsSending, type BreakerConfig, type Outcome } from "./breaker";
 import { GraphError, type Graph } from "./graph";
-import { dailyLimit, normalizeSaudiMobile, preflight, type BlockedRow, type PreflightCheck, type PreflightReport, type RecipientRow } from "./preflight";
+import { DEFAULT_COOLDOWN_MS, dailyLimit, normalizeSaudiMobile, preflight, type BlockedRow, type PreflightCheck, type PreflightReport, type RecipientRow } from "./preflight";
 import type { Store } from "./store";
 import { renderTemplateText } from "./template-text";
 
@@ -64,7 +64,7 @@ type Campaign = {
   /** The template's header and buttons as the send has to fill them. Absent on campaigns from before media support. */
   shape?: TemplateShape;
   send?: SendOptions;
-  /** Numbers that an earlier campaign did not deliver to; the 7-day cooldown does not block them. */
+  /** Numbers that an earlier campaign did not deliver to; the cooldown from the last marketing send does not block them (the template rules still do). */
   retry?: string[];
   /** One-time token from the dry run; removed when the campaign starts. */
   confirmToken?: string;
@@ -353,7 +353,7 @@ type Screen = {
 async function screen(deps: CampaignDeps, tpl: { name: string; language: string }, rows: readonly DryRunRow[], now: number, send?: SendOptions, retry?: ReadonlySet<string>): Promise<Screen> {
   const { graph, store } = deps;
   const phones = [...new Set(rows.map((r) => normalizeSaudiMobile(r.phone)).filter((p): p is string => !!p))];
-  const [phone, info, raw, optedOut, lastMarketingAt, recent24h, active, held] = await Promise.all([
+  const [phone, info, raw, optedOut, lastMarketingAt, recent24h, active, held, templatesSent] = await Promise.all([
     settle(() => graph.phoneInfo()),
     settle(() => graph.getTemplateInfo(tpl.name, tpl.language)),
     settle(() => graph.getTemplate(tpl.name, tpl.language)),
@@ -362,9 +362,10 @@ async function screen(deps: CampaignDeps, tpl: { name: string; language: string 
     store.recentMarketing(24 * 60 * 60 * 1000, now),
     activeCampaign(store),
     store.heldPhones(phones, now),
+    store.templatesSent(phones),
   ]);
 
-  const report = preflight({ phone, template: info, language: tpl.language, rows, now, optedOut, held, lastMarketingAt, recent24h, retry });
+  const report = preflight({ phone, template: info, language: tpl.language, rows, now, optedOut, held, lastMarketingAt, recent24h, retry, templatesSent });
 
   const extra: PreflightCheck[] = [];
   const parsed = raw ? templateShape((raw as any).components ?? []) : null;
@@ -586,13 +587,25 @@ export async function advanceCampaign(deps: CampaignDeps, id: string, opts: Adva
       const end = Math.min(c.cursor + batchSize, c.pilotDone ? c.total : c.pilotSize);
       const batch = recipients.slice(c.cursor, end);
       const phones = batch.map((r) => r.phone);
-      const [optedOut, last] = await Promise.all([store.optedOut(phones), store.lastMarketing(phones)]);
+      const [optedOut, last, history] = await Promise.all([store.optedOut(phones), store.lastMarketing(phones), store.templatesSent(phones)]);
 
       for (const r of batch) {
         if (now() >= deadline) break;
         // already_sent: the process died after sending but before the cursor was saved; the send was recorded
         const lastAt = last.get(r.phone);
-        const skip = optedOut.has(r.phone) ? "opted_out" : lastAt !== undefined && lastAt >= (c.startedAt ?? Infinity) ? "already_sent" : null;
+        // same_template / cooldown: the number got this template, or a different one within the cooldown, after the dry run was checked
+        const sent = history.get(r.phone) ?? {};
+        const sameTemplate = typeof sent[c.template.name] === "number";
+        const otherRecent = Object.entries(sent).some(([t, at]) => t !== c.template.name && now() - at < DEFAULT_COOLDOWN_MS);
+        const skip = optedOut.has(r.phone)
+          ? "opted_out"
+          : lastAt !== undefined && lastAt >= (c.startedAt ?? Infinity)
+            ? "already_sent"
+            : sameTemplate
+              ? "same_template"
+              : otherRecent
+                ? "cooldown"
+                : null;
         if (skip) {
           c.skipped++;
           c.skippedBy[skip] = (c.skippedBy[skip] ?? 0) + 1;
@@ -613,7 +626,7 @@ export async function advanceCampaign(deps: CampaignDeps, id: string, opts: Adva
           const res = await graph.sendMessage(r.phone, templateMessage(c.template, r, c.shape, c.send));
           outcome = { phone: r.phone, at, ok: true, messageId: res.messageId };
           try {
-            await store.recordMarketingSend(r.phone, at);
+            await store.recordMarketingSend(r.phone, at, c.template.name);
             if (res.messageId) {
               await store.saveMessage({
                 id: res.messageId,
@@ -983,4 +996,99 @@ export async function listCampaigns(deps: CampaignDeps, limit = 20): Promise<Cam
     if (c) out.push(view(c, (await deps.store.mkGet<Outcome[]>(key(id, ":o"))) ?? []));
   }
   return out;
+}
+
+// -- template history backfill ------------------------------------------------
+
+export type BackfillReport = {
+  /** false: nothing was written (the default). */
+  applied: boolean;
+  /** Accepted sends found, before merging duplicates. */
+  found: { campaigns: number; messages: number };
+  /** Number and template pairs after merging; the latest time wins. */
+  pairs: number;
+  phones: number;
+  byTemplate: Record<string, number>;
+  /** Pairs the history already had with the same or a later time. */
+  alreadyKnown: number;
+  /** Pairs written, or that would be written on apply. */
+  toWrite: number;
+  /** Outgoing template messages in the cache that matched no marketing template; they are not counted anywhere. */
+  unmatchedMessages: number;
+  chatsScanned: number;
+};
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** A pattern for a template body, with each {{n}} free; used to tell which template a cached message came from. */
+function bodyPattern(body: string): RegExp {
+  return new RegExp(body.split(/\{\{\d+\}\}/).map((part) => escapeRe(part.trim())).join("[\\s\\S]*?"));
+}
+
+/**
+ * Fills the per-number template history from what is already stored: accepted sends of every saved campaign,
+ * and outgoing marketing template messages in the message cache (matched to a template by its body).
+ * With apply false (the default) it only counts and writes nothing.
+ */
+export async function backfillTemplateHistory(deps: { store: Store; graph: Pick<Graph, "listTemplates"> }, opts: { apply?: boolean; messagesPerChat?: number } = {}): Promise<BackfillReport> {
+  const { store, graph } = deps;
+  const pairs = new Map<string, Map<string, number>>();
+  const add = (phone: string, template: string, at: number) => {
+    const p = normalizeSaudiMobile(phone);
+    if (!p) return false;
+    const t = pairs.get(p) ?? new Map<string, number>();
+    if ((t.get(template) ?? -Infinity) < at) t.set(template, at);
+    pairs.set(p, t);
+    return true;
+  };
+  const found = { campaigns: 0, messages: 0 };
+
+  for (const id of (await store.mkGet<string[]>("camp:ids")) ?? []) {
+    const c = await load(store, id);
+    if (!c) continue;
+    for (const o of (await store.mkGet<Outcome[]>(key(id, ":o"))) ?? []) {
+      if (o.ok && add(o.phone, c.template.name, o.at)) found.campaigns++;
+    }
+  }
+
+  const templates = ((await graph.listTemplates(undefined, 200)).data as any[])
+    .filter((t) => t?.category === "MARKETING")
+    .map((t) => {
+      const body = String((t.components ?? []).find((c: any) => c.type === "BODY")?.text ?? "");
+      return { name: String(t.name), pattern: body.trim() ? bodyPattern(body) : null };
+    });
+  const marker = /^\[(?:template|قالب) ([^\]]+)\]/;
+  let unmatchedMessages = 0;
+  const chats = await store.allChats();
+  for (const chat of chats) {
+    for (const m of await store.messages(chat, opts.messagesPerChat ?? 200)) {
+      if (m.direction !== "out" || m.type !== "template" || m.status === "failed") continue;
+      const text = m.text ?? "";
+      const named = text.match(marker)?.[1];
+      const t = named ? templates.find((x) => x.name === named) : templates.find((x) => x.pattern?.test(text));
+      if (!t) {
+        unmatchedMessages++;
+        continue;
+      }
+      if (add(m.waId, t.name, m.timestamp * 1000)) found.messages++;
+    }
+  }
+
+  const phones = [...pairs.keys()];
+  const known = await store.templatesSent(phones);
+  const byTemplate: Record<string, number> = {};
+  let total = 0;
+  let alreadyKnown = 0;
+  const writes: [string, string, number][] = [];
+  for (const [phone, t] of pairs) {
+    for (const [template, at] of t) {
+      total++;
+      byTemplate[template] = (byTemplate[template] ?? 0) + 1;
+      if ((known.get(phone)?.[template] ?? -Infinity) >= at) alreadyKnown++;
+      else writes.push([phone, template, at]);
+    }
+  }
+  if (opts.apply) for (const [phone, template, at] of writes) await store.recordTemplateSend(phone, template, at);
+
+  return { applied: !!opts.apply, found, pairs: total, phones: phones.length, byTemplate, alreadyKnown, toWrite: writes.length, unmatchedMessages, chatsScanned: chats.length };
 }
