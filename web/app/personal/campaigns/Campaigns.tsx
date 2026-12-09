@@ -58,7 +58,7 @@ type Issue = { level: "error" | "warning"; field: string; message: string };
 type TplResult = { ok: false; issues: Issue[] } | { ok: true; submitted: boolean; warnings: Issue[]; meta?: { status: string }; paramCount: number };
 
 const REASON: Record<string, string> = {
-  invalid_phone: "رقم غير سعودي أو غير صالح",
+  invalid_phone: "رقم غير صالح. الرقم الأجنبي لازم يبدأ بكود الدولة بدون 0 (مثل 201012345678 لمصر)",
   duplicate: "مكرر في الملف",
   no_consent_source: "بدون مصدر موافقة",
   no_consent_date: "بدون تاريخ موافقة",
