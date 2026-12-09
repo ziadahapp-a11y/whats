@@ -1045,9 +1045,9 @@ test("Zaid books meetings at least 12 hours ahead by default", async () => {
   assert.ok(slots.every((t) => t >= now + 12 * 3600_000));
 });
 
-test("Zaid offers 2:30 and 3:30 PM, Monday to Thursday only, whatever is stored", async () => {
+test("Zaid offers 2:30 and 3:30 PM, Sunday to Thursday only, whatever is stored", async () => {
   const { DEFAULT_SETTINGS, MEETING_SLOTS, getSettings, freeSlots, localIso } = await import("./gcal");
-  assert.deepEqual(DEFAULT_SETTINGS.days, [1, 2, 3, 4]);
+  assert.deepEqual(DEFAULT_SETTINGS.days, [0, 1, 2, 3, 4]);
   const base = new MemoryRawKV();
   await base.set("meta:gcal:settings", JSON.stringify({ start: "10:00", end: "20:00", days: [0, 5, 6], minutes: 45, gap: 5, noticeHours: 12 }));
   const s = await getSettings(base);
@@ -1056,7 +1056,9 @@ test("Zaid offers 2:30 and 3:30 PM, Monday to Thursday only, whatever is stored"
   const slots = freeSlots(s, [], now, 60).map((t) => localIso(t, s.tz));
   const mon = slots.filter((x) => x.startsWith("2026-11-02"));
   assert.deepEqual(mon, ["2026-11-02T14:30", "2026-11-02T15:30"]);
-  assert.ok(!slots.some((x) => x.startsWith("2026-11-06") || x.startsWith("2026-11-07") || x.startsWith("2026-11-08")));
+  assert.ok(!slots.some((x) => x.startsWith("2026-11-06") || x.startsWith("2026-11-07")));
+  // Sunday is offered too
+  assert.deepEqual(slots.filter((x) => x.startsWith("2026-11-08")), ["2026-11-08T14:30", "2026-11-08T15:30"]);
 });
 
 test("team ownership: a team answer holds the chat for a day; broadcasts and the app's away message do not", async () => {

@@ -26,7 +26,7 @@ export type Settings = {
 };
 
 /** The meeting slots Zaid offers: Monday to Thursday, 14:30 to 16:00, 30-minute meetings 30 minutes apart, so 2:30 and 3:30 PM. */
-export const MEETING_SLOTS = { days: [1, 2, 3, 4], start: "14:30", end: "16:00", minutes: 30, gap: 30 };
+export const MEETING_SLOTS = { days: [0, 1, 2, 3, 4], start: "14:30", end: "16:00", minutes: 30, gap: 30 };
 
 export const DEFAULT_SETTINGS: Settings = { ...MEETING_SLOTS, noticeHours: 12, aheadDays: 7, tz: "Asia/Riyadh", title: "اجتماع زيادة" };
 
