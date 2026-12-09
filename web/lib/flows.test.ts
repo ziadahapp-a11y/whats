@@ -1557,6 +1557,7 @@ test("the merchant's own statement of their current platform wins over a stale r
   const links = await import("./flows/links");
   assert.match(links.TICKET_RULE, /the merchant's current platform/);
   assert.match(links.TICKET_RULE, /even when <merchant> lists another one/);
+  assert.match(links.TICKET_RULE, /design or look of the widget and its settings/);
 });
 
 test("a number in both CRM tabs keeps only the row verified most recently", async () => {
