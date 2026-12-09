@@ -1350,8 +1350,14 @@ test("price answers follow the merchant's plan, with the annual offer only while
   assert.match(on, /النمو 290 شهري أو 2,990 سنوي/);
   assert.match(on, /الاحترافية 790 شهري/);
   assert.match(on, /الأعمال 1,990 شهري/);
-  assert.match(on, /الانطلاقة سنوي فقط بـ 350/);
+  assert.match(on, /الانطلاقة سنوي فقط بـ 790/);
+  assert.ok(!on.includes("فقط بـ 350"));
+  assert.match(on, /CP-40Ziadah/);
+  assert.match(on, /474 instead of 790/);
   assert.match(on, /الانطلاقة is NOT in the offer/);
+  const jan = priceRule(Date.UTC(2026, 11, 31, 21, 30)); // 1 Jan 00:30 Riyadh
+  assert.match(jan, /CP-40Ziadah has ended/);
+  assert.ok(!jan.includes("474"));
   const off = priceRule(Date.UTC(2026, 10, 5, 21, 30)); // 6 Nov 00:30 Riyadh
   assert.match(off, /There is no annual offer now/);
   assert.ok(!off.includes("Current offer"));
