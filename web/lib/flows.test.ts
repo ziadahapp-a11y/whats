@@ -923,6 +923,21 @@ test("a merchant who already has a meeting gets its time and link, never a secon
   assert.ok(again.endsWith("\n[دخول الاجتماع](https://meet.google.com/abc)"));
 });
 
+test("the team's own guest on a booking never makes it another merchant's meeting", async () => {
+  const { existingFor } = await import("./flows/meetings");
+  const { TEAM_GUEST } = await import("./gcal");
+  const store = new Store(new MemoryKV());
+  const start = Date.UTC(2026, 11, 10, 10, 0);
+  const evs = [{ id: "z1", start, end: start + 1800000, chat: "966590340757", emails: [TEAM_GUEST] }];
+  // a merchant with no email on file is booked under the team guest, and the lookup passes that email
+  assert.equal(await existingFor(evs, store, "966550902213", "Living cozy", TEAM_GUEST), undefined);
+  // the same text in the merchant's own message does not count either
+  await store.saveMessage({ id: "i1", waId: "966550902213", direction: "in", type: "text", text: `ايميلي ${TEAM_GUEST}`, timestamp: 1 });
+  assert.equal(await existingFor(evs, store, "966550902213", "Living cozy"), undefined);
+  // the merchant the event is tagged for still finds it
+  assert.equal((await existingFor(evs, store, "966590340757", "زيت زيتون جوفنا", TEAM_GUEST))?.id, "z1");
+});
+
 test("meeting reminder goes once, 45 minutes before, only inside the 24h window", async () => {
   const { sendMeetingReminders } = await import("./flows/meetings");
   const base = new MemoryRawKV();
