@@ -686,11 +686,17 @@ export function triggerMatches(flow: Flow, m: StoredMessage, now: number): boole
 // One message at a time per chat, across runs. Tags are read and written inside processMessage, so two runs
 // for the same chat (two "تم" in the same second) would otherwise both pass a flow's tag check before either saves.
 // Returns null when the chat stays locked for a few seconds; the caller keeps the message queued.
-const LOCK_TRIES = 12, LOCK_WAIT_MS = 250, LOCK_TTL_S = 120;
+// A model reply takes longer than a few seconds, so a merchant's second message must wait for the first run to finish
+// (that run then drops its own reply because a newer message exists, and this run answers both). Giving up early left the
+// second message queued until the next housekeeping, about 30 minutes later. Wait up to 25 s, but keep 20 s of the run for the reply.
+const LOCK_WAIT_MS = 250, LOCK_TTL_S = 120, LOCK_MAX_WAIT_MS = 25_000, LOCK_RESERVE_MS = 20_000, LOCK_MIN_TRIES = 12;
+export const lockTries = (deadline: number | undefined, now = Date.now()) =>
+  Math.max(LOCK_MIN_TRIES, Math.floor(Math.min(LOCK_MAX_WAIT_MS, deadline ? deadline - now - LOCK_RESERVE_MS : LOCK_MAX_WAIT_MS) / LOCK_WAIT_MS));
 async function withChatLock<T>(d: EngineDeps, chat: string, fn: () => Promise<T>): Promise<T | null> {
   const key = `flow:lock:${chat}`;
   const token = randomBytes(8).toString("hex");
-  for (let i = 0; i < LOCK_TRIES; i++) {
+  const tries = lockTries(d.deadline);
+  for (let i = 0; i < tries; i++) {
     await d.state.set(key, token, { ex: LOCK_TTL_S, nx: true });
     if ((await d.state.get(key)) === token) {
       try {

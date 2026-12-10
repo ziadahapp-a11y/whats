@@ -941,6 +941,15 @@ test("the team's own guest on a booking never makes it another merchant's meetin
   assert.equal((await existingFor(evs, store, "966590340757", "زيت زيتون جوفنا", TEAM_GUEST))?.id, "z1");
 });
 
+test("a second message waits for the first run instead of giving up after 3 seconds", async () => {
+  const { lockTries } = await import("./flows/engine");
+  const now = 1_000_000;
+  assert.equal(lockTries(undefined, now), 100); // no deadline: the full 25 s
+  assert.equal(lockTries(now + 45_000, now), 100); // the 45 s official run: 25 s of waiting, 20 s left for the reply
+  assert.equal(lockTries(now + 30_000, now), 40); // less time left, shorter wait
+  assert.equal(lockTries(now + 5_000, now), 12); // never below the old 3 s
+});
+
 test("meeting reminder goes once, 45 minutes before, only inside the 24h window", async () => {
   const { sendMeetingReminders } = await import("./flows/meetings");
   const base = new MemoryRawKV();
