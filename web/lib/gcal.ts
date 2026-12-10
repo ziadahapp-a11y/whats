@@ -241,7 +241,8 @@ export class Calendar {
       o.name && o.name !== o.storeName ? `اسم التاجر في واتساب: ${o.name}` : "",
       o.chat ? `رقم التاجر: +${o.chat}` : "رقم التاجر: غير معروف",
       o.store ? `رابط المتجر: ${o.store}` : "",
-      `الإيميل: ${o.email}`,
+      // the team's own address is only the guest on the invite, never the merchant's email
+      o.email.toLowerCase() === TEAM_GUEST ? "" : `الإيميل: ${o.email}`,
     ];
     const body = {
       summary: who ? `${o.title} - ${who}` : o.title,

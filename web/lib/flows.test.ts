@@ -1617,6 +1617,9 @@ test("every booking Zaid makes adds the team guest", async () => {
   assert.deepEqual(bodies[0].attendees, [{ email: "sara@shop.sa" }, { email: TEAM_GUEST }]);
   await cal.book({ start: 0, end: 60000, title: "t", email: TEAM_GUEST, chat: "966500000002", tz: "Asia/Riyadh" });
   assert.deepEqual(bodies[1].attendees, [{ email: TEAM_GUEST }]);
+  // the team address is the guest only: the description does not list it as the merchant's email
+  assert.ok(!bodies[1].description.includes(TEAM_GUEST) && !bodies[1].description.includes("الإيميل"));
+  assert.ok(bodies[0].description.includes("الإيميل: sara@shop.sa"));
 });
 
 test("the merchant's own statement of their current platform wins over a stale record", async () => {
