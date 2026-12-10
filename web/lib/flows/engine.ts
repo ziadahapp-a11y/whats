@@ -507,6 +507,7 @@ async function runActions(flow: Flow, x: Ctx, d: EngineDeps, mode: Flow["mode"],
           const official = d.channel.kind === "official";
           const hold = official ? await teamHold(d, x) : "answer";
           if (hold === "wait" && x.msg) await d.state.set(`flow:wait:${x.msg.id}`, "1", { ex: 2 * 86400 });
+          if (official) console.log(`[zaid] hold=${hold} chat=…${x.chat.slice(-4)} msg=…${(x.msg?.id ?? "").slice(-6)}`);
           let out = hold === "answer" ? await runAi(a, x, d) : SKIP;
           // a broken model output (letters from another language) is asked again once, then handed to the team
           if (official && FOREIGN_SCRIPT.test(out)) out = await runAi(a, x, d);
@@ -515,7 +516,10 @@ async function runActions(flow: Flow, x: Ctx, d: EngineDeps, mode: Flow["mode"],
           if (official && !out.includes(SKIP)) {
             const again = await teamHold(d, x);
             if (again === "wait" && x.msg) await d.state.set(`flow:wait:${x.msg.id}`, "1", { ex: 2 * 86400 });
-            if (again !== "answer") out = SKIP;
+            if (again !== "answer") {
+              console.log(`[zaid] dropped after the model: ${again} chat=…${x.chat.slice(-4)} msg=…${(x.msg?.id ?? "").slice(-6)}`);
+              out = SKIP;
+            }
           }
           if (!out.includes(SKIP) && d.meetings && mode === "auto") out = await d.meetings.apply(out, x.chat, x.chatName);
           if (!out.includes(SKIP) && d.channel.kind === "official") out = withHours(dropOffer(out), x.now);
@@ -818,7 +822,10 @@ export async function runFlows(d: EngineDeps, fresh: StoredMessage[] = [], now =
     try {
       // another run is handling this chat right now: keep the message queued instead of racing it
       const got = await withChatLock(d, m.waId, () => processMessage(m, d, now));
-      if (got === null) remaining.push(ids[i]);
+      if (got === null) {
+        console.log(`[zaid] chat locked, message queued chat=…${m.waId.slice(-4)} msg=…${m.id.slice(-6)}`);
+        remaining.push(ids[i]);
+      }
       else logs.push(...got);
     } catch (e) {
       console.error("flow failed", e);
