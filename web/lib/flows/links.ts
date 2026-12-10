@@ -244,6 +244,8 @@ const MEETING_TALK = /اجتماع|إجتماع|ميتنق|ميتنج|موعد|�
 
 const TIME_WORDS = /[0-9٠-٩]|متاح|مناسب|يناسب|وقت|اليوم|بكر[هة]|بكرا|غد[اًا]?|الصبح|الظهر|العصر|المغرب|العشاء|مساء|صباح|الأحد|الاحد|الاثنين|الإثنين|الثلاثاء|الأربعاء|الاربعاء|الخميس|السبت|الجمعة|ألغي|الغي|أأجل|اأجل|أجل|تأجيل|تغيير|اغير|أغير/;
 const bodyText = (m: Msg) => m.text ?? m.caption ?? "";
+/** The reply button on the meeting campaign: "حدد أقرب وقت". */
+const SET_TIME = /^\s*حدد[ّ]?\s+(?:لي\s+)?[أا]قرب\s+وقت\s*[.!؟?]*\s*$/;
 
 /**
  * Whether the merchant is arranging a meeting: the message or one of the few before it (within two hours)
@@ -269,6 +271,8 @@ export function meetingTalk(msgs: readonly Msg[], id: string): boolean {
   if (ask >= 0 && msgs[i].direction === "in" && msgs[i].type !== "reaction") return true;
   // the merchant's own words must be about a time, so a "تمام شكرا" after the team set the meeting stays with the team
   const own = bodyText(msgs[i]);
+  // the campaign's own button asks for a meeting time: that reply is meeting talk even when the campaign text has no meeting word
+  if (msgs[i].direction === "in" && SET_TIME.test(own)) return true;
   if (!(MEETING_TALK.test(own) || TIME_WORDS.test(own) || /[^\s@]+@[^\s@]+\.[a-z]{2,}/i.test(own))) return false;
   return msgs.slice(Math.max(0, i - 6), i + 1).some((m) => at - m.timestamp <= 7200 && !isAppAuto(m) && MEETING_TALK.test(bodyText(m)));
 }

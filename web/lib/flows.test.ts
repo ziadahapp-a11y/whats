@@ -926,6 +926,23 @@ test("a merchant who already has a meeting gets its time and link, never a secon
   assert.ok(again.endsWith("\n[دخول الاجتماع](https://meet.google.com/abc)"));
 });
 
+test("the team's own email is never shown to a merchant in the booking confirmation", async () => {
+  const { meetings } = await import("./flows/meetings");
+  const { TEAM_GUEST } = await import("./gcal");
+  const base = new MemoryRawKV();
+  await base.set("meta:gcal:token", JSON.stringify({ refresh: "r" }));
+  const now = Date.UTC(2026, 9, 28, 5, 30);
+  const cal: any = { busy: async () => [], events: async () => [], book: async (o: any) => ({ id: "e1", start: o.start, end: o.end, meet: "https://meet.google.com/abc" }) };
+  const m = meetings(base, new Store(new MemoryKV()), () => now, cal);
+  // no email on file: the booking goes under the team guest
+  const out = await m.apply("تمام [[BOOK 2026-10-29T14:30 on-file]]", "966500000021", "Nora");
+  assert.match(out, /^تم حجز موعدنا .+ بإذن الله\.\n\[دخول الاجتماع\]\(https:\/\/meet\.google\.com\/abc\)$/);
+  assert.ok(!out.includes(TEAM_GUEST) && !out.includes("ووصلتك دعوة"));
+  // a merchant's own email is still confirmed
+  const own = await m.apply("[[BOOK 2026-10-29T15:30 sara@shop.sa]]", "966500000022", "Sara");
+  assert.ok(own.includes("ووصلتك دعوة على sara@shop.sa"));
+});
+
 test("a time taken by another merchant meanwhile gets an apology and the free times of the next three days", async () => {
   const { meetings } = await import("./flows/meetings");
   const base = new MemoryRawKV();
@@ -1274,6 +1291,9 @@ test("meeting talk: Zaid answers a merchant arranging a time at once, even while
   assert.equal(meetingTalk(chat, "i4"), false); // thanks after the team set it stays with the team
   // the email the team asked for to book the meeting is meeting talk too
   assert.equal(meetingTalk([m("t0", "out", -2000, "لو تحب تدخل اجتماع 10 دقايق", "business_app"), m("t", "out", 0, "اكيد ابشر ممكن ايميلك نجدول الوقت", "business_app"), m("e", "in", 300, "abdulazizrashidalghanim@gmail.com")], "e"), true);
+  // the campaign's "حدد أقرب وقت" button is meeting talk even when the campaign text has no meeting word
+  assert.equal(meetingTalk([m("c", "out", -600, "هلا، المبادرة المجانية تنتهي 31 ديسمبر", "business_app"), m("b", "in", 0, "حدد أقرب وقت")], "b"), true);
+  assert.equal(meetingTalk([m("c", "out", -600, "هلا، المبادرة المجانية تنتهي 31 ديسمبر", "business_app"), m("b", "in", 0, "ارسلوا لي في أقرب وقت التفاصيل")], "b"), false);
   assert.equal(meetingTalk([m("x", "out", 0, "أبشر", "business_app"), m("y", "in", 10, "كم سعر النمو؟")], "y"), false);
   assert.equal(meetingTalk([m("x", "out", 0, "متى يناسبك الاجتماع؟", "business_app"), m("y", "in", 9000, "بكره")], "y"), false); // over two hours
 

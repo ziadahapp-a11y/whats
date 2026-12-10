@@ -182,7 +182,9 @@ ${list}`;
         const purpose = store ? await purposeIn(store, chat).catch(() => undefined) : undefined;
         const ev = await cal.book({ start: slot, end: slot + s.minutes * 60000, title: s.title, email, chat, name, storeName, tz: s.tz, store: site, purpose });
         // the system's confirmation replaces Zaid's own wording, so the merchant reads it once
-        return `تم حجز موعدنا ${slotLabel(slot, s.tz)} بإذن الله، ووصلتك دعوة على ${email}.${meetLine(ev)}`;
+        // the team's own address is only a guest on the invite: the merchant never reads it
+        const sentTo = email.toLowerCase() === TEAM_GUEST.toLowerCase() ? "" : `، ووصلتك دعوة على ${email}`;
+        return `تم حجز موعدنا ${slotLabel(slot, s.tz)} بإذن الله${sentTo}.${meetLine(ev)}`;
       } catch (e) {
         console.error("meeting booking failed", chat, e);
         return `ما قدرت أثبت الموعد تلقائياً، والفريق بيأكده لك.\n\n${HANDOFF}`;
