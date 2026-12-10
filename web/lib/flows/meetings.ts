@@ -68,7 +68,8 @@ export function meetings(base: RawKV, store?: Store, now: () => number = Date.no
         const link = ev.meet ? ` The meeting link is ${ev.meet}; write it as [دخول الاجتماع](${ev.meet}).` : " There is no meeting link yet; say the team will send it before the meeting.";
         const head = `Meetings: this merchant already has a meeting booked ${slotLabel(ev.start, s.tz)} (${s.tz}).${link}
 - Do not book another meeting and never output [[BOOK]].
-- If they ask for a meeting or about it, tell them this time.`;
+- If they ask for a meeting or about it, tell them this time.
+- Reply only to what the merchant wrote. A greeting, thanks or an emoji gets a short natural reply of the same kind. Never assume they are about to join, late, or waiting for the meeting: do not say بانتظارك في الاجتماع or that the meeting is starting, and do not repeat the meeting time unless they ask about it.`;
         // only a meeting Zaid booked is moved by Zaid; one the team added by hand stays with the team
         let times: number[] = [];
         if (ev.chat) times = await free(cal, s, now(), ev).then((f) => spread(f.filter((t) => t !== ev.start), s.tz)).catch(() => []);

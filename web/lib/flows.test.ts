@@ -910,6 +910,7 @@ test("a merchant who already has a meeting gets its time and link, never a secon
   const ctx = await m.context("966545432944", "متجر البركة");
   assert.match(ctx, /already has a meeting/);
   assert.ok(!ctx.includes("Free times"));
+  assert.match(ctx, /Never assume they are about to join/);
   // a merchant with no meeting who asks a question gets an answer, not a list of times
   assert.match(await m.context("966500000009", "متجر عسل الشفاء"), /Never reply to a question with a list of times/);
   const out = await m.apply("تمام [[BOOK 2026-10-29T14:30 wmsb1@hotmail.com]]", "966545432944", "متجر البركة");
