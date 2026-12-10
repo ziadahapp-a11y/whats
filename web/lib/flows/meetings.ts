@@ -162,7 +162,17 @@ ${list}`;
         const had = await booked(s, chat, name, email);
         if (had) return `موعدنا محجوز لك من قبل ${slotLabel(had.start, s.tz)} بإذن الله${had.meet ? meetLine(had) : "، والفريق بيرسل لك رابط الاجتماع قبل الموعد"}`;
         const slot = frees.find((t) => localIso(t, s.tz) === when);
-        if (slot === undefined) throw new Error(`${when} is not free any more`);
+        if (slot === undefined) {
+          // a time that is no slot at all (the model made it up) goes to the team; one that was open but is busy now was taken meanwhile
+          const wasOpen = !!when && freeSlots(s, [], now(), 400).some((t) => localIso(t, s.tz) === when);
+          if (!wasOpen) throw new Error(`${when} is not an offered time`);
+          // another merchant booked the time the merchant picked: apologise and offer what is free in the next three open days
+          const seen = new Set<string>();
+          const near = frees.filter((t) => (seen.add(localIso(t, s.tz).slice(0, 10)), seen.size <= 3));
+          const times = spread(near, s.tz);
+          if (!times.length) throw new Error(`${when} is not free any more`);
+          return `المعذرة منك، تم حجز هذا الموعد من تاجر آخر قبل قليل. ممكن تختار موعد من المواعيد المتاحة:\n${times.map((t) => `- ${slotLabel(t, s.tz)}`).join("\n")}`;
+        }
         // the day the merchant named must be the day of the slot Zaid is booking; otherwise ask, never guess
         const said = store ? (await store.messages(chat, 10)).filter((m) => m.direction === "in").reverse().map((m) => weekdayNamed(`${m.text ?? ""}`)).find(Boolean) : undefined;
         const on = new Intl.DateTimeFormat("en-US", { timeZone: s.tz, weekday: "long" }).format(new Date(slot));

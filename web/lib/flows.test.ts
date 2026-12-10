@@ -926,6 +926,25 @@ test("a merchant who already has a meeting gets its time and link, never a secon
   assert.ok(again.endsWith("\n[دخول الاجتماع](https://meet.google.com/abc)"));
 });
 
+test("a time taken by another merchant meanwhile gets an apology and the free times of the next three days", async () => {
+  const { meetings } = await import("./flows/meetings");
+  const base = new MemoryRawKV();
+  await base.set("meta:gcal:token", JSON.stringify({ refresh: "r" }));
+  const store = new Store(new MemoryKV());
+  const now = Date.UTC(2026, 9, 28, 5, 30); // Wednesday 08:30 Riyadh
+  const taken = Date.UTC(2026, 9, 29, 11, 30); // Thursday 14:30 Riyadh, booked by someone else
+  const booked: any[] = [];
+  const cal: any = { busy: async () => [{ start: taken, end: taken + 1800000 }], events: async () => [], book: async (o: any) => (booked.push(o), { id: "e1", start: o.start, end: o.end }) };
+  const m = meetings(base, store, () => now, cal);
+  const out = await m.apply("تمام [[BOOK 2026-10-29T14:30 sara@shop.sa]]", "966500000011", "Sara");
+  assert.equal(booked.length, 0);
+  assert.match(out, /^المعذرة منك، تم حجز هذا الموعد من تاجر آخر قبل قليل/);
+  assert.ok(!out.includes("جاري تحويلك"));
+  const lines = out.split("\n").filter((l) => l.startsWith("- "));
+  assert.ok(lines.length >= 2 && lines.length <= 6);
+  assert.ok(!lines.some((l) => l.includes("2:30") && l.includes("29")), "the taken time is not offered again");
+});
+
 test("the team's own guest on a booking never makes it another merchant's meeting", async () => {
   const { existingFor } = await import("./flows/meetings");
   const { TEAM_GUEST } = await import("./gcal");
